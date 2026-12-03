@@ -667,6 +667,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#third-batch-relay-attendance-percentages-excel-4-december-2026" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Third batch: relay, attendance percentages, Excel (4 December 2026)
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#open-issues" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -881,6 +892,43 @@ Every number here comes from a real run on 26 November 2026.</p>
 <p>Checks after these fixes: ruff clean, ruff format clean, mypy clean,
 <code>pytest</code> 99 passed with 1 warning, <code>flutter analyze</code> no issues,
 <code>flutter test</code> 63 passed.</p>
+<h2 id="third-batch-relay-attendance-percentages-excel-4-december-2026">Third batch: relay, attendance percentages, Excel (4 December 2026)<a class="headerlink" href="#third-batch-relay-attendance-percentages-excel-4-december-2026" title="Permanent link">&para;</a></h2>
+<p>This batch is not committed yet.</p>
+<ul>
+<li><strong>Relay, one hop.</strong> In the range test the farthest phone could not check
+  in. Nothing was wrong: relaying had never been built. A student who checks
+  in directly now serves a server-signed 21 byte relay token (v2:
+  <code>ver|alias|epoch|relay_ref|tag</code>) under its own service UUID. A phone out of
+  the teacher's range reads it and checks in as usual. The record stores
+  <code>relay_hop = 1</code> and <code>relayed_by</code>, and the roster shows "Relay via <name>".
+  A relayed student gets 409 <code>relay_not_allowed</code> from the relay token route,
+  so there is never a second hop. If the teacher marks the relayer absent, the
+  relay stops working. Migration: <code>backend/migrations/0002_relay_and_stats.sql</code>.</li>
+<li><strong>Attendance percentage.</strong> Held means the ended sessions that started after
+  the student joined. A running session does not count. Any present record
+  counts: direct, relayed or manual. Below 75% is red, 75 to 79% is amber.
+  New routes: <code>GET /v1/classrooms/{id}/students</code>,
+  <code>GET /v1/classrooms/{id}/students/{sid}</code>, <code>GET /v1/classrooms/{id}/sessions</code>
+  and <code>GET /v1/me/attendance</code>.</li>
+<li><strong>Excel.</strong> <code>GET /v1/sessions/{id}/export.xlsx</code> and
+  <code>GET /v1/classrooms/{id}/export.xlsx</code> build real workbooks with openpyxl.
+  Rows below 75% are filled red. The CSV route still works.</li>
+<li><strong>Manual marking.</strong> Every roster row has a Mark menu (present or absent with
+  a reason). A row in a student's history can be corrected too.</li>
+<li><strong>UI.</strong> A new theme file, a classroom screen with Students and Sessions tabs,
+  a student profile screen for teachers, a subject screen for students, and
+  the % badge next to every name.</li>
+</ul>
+<p>Checks run on 4 December 2026: ruff clean, ruff format clean, mypy clean,
+<code>pytest</code> 127 passed with 1 warning, <code>flutter analyze</code> no issues,
+<code>flutter test</code> 77 passed.</p>
+<p>Not tested yet: the relay on real phones. The unit tests use a fake radio. The
+three phone range test (teacher, near student, far student) still needs to be
+run and its results written down.</p>
+<p>Risk to know: a relay lets a student who is in the room extend the range for
+a friend just outside it. The limits are one hop, a relayer who must be
+verified directly, the session's signal threshold applied to the relay
+signal, and a flagged, audited record that the teacher can see and correct.</p>
 <h2 id="open-issues">Open issues<a class="headerlink" href="#open-issues" title="Permanent link">&para;</a></h2>
 <h3 id="1-flutter-analyze-failed-on-the-current-stable-flutter-fixed">1. <code>flutter analyze</code> failed on the current stable Flutter (fixed)<a class="headerlink" href="#1-flutter-analyze-failed-on-the-current-stable-flutter-fixed" title="Permanent link">&para;</a></h3>
 <ul>
@@ -980,7 +1028,7 @@ Every number here comes from a real run on 26 November 2026.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="November 26, 2026 12:27:20 UTC">November 26, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 3, 2026 20:39:33 UTC">December 3, 2026</span>
   </span>
 
     
@@ -1000,11 +1048,12 @@ Every number here comes from a real run on 26 November 2026.</p>
   <span class="md-source-file__fact">
     <span class="md-icon" title="Contributors">
       
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 4a4 4 0 0 1 4 4 4 4 0 0 1-4 4 4 4 0 0 1-4-4 4 4 0 0 1 4-4m0 10c4.42 0 8 1.79 8 4v2H4v-2c0-2.21 3.58-4 8-4"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 5.5A3.5 3.5 0 0 1 15.5 9a3.5 3.5 0 0 1-3.5 3.5A3.5 3.5 0 0 1 8.5 9 3.5 3.5 0 0 1 12 5.5M5 8c.56 0 1.08.15 1.53.42-.15 1.43.27 2.85 1.13 3.96C7.16 13.34 6.16 14 5 14a3 3 0 0 1-3-3 3 3 0 0 1 3-3m14 0a3 3 0 0 1 3 3 3 3 0 0 1-3 3c-1.16 0-2.16-.66-2.66-1.62a5.54 5.54 0 0 0 1.13-3.96c.45-.27.97-.42 1.53-.42M5.5 18.25c0-2.07 2.91-3.75 6.5-3.75s6.5 1.68 6.5 3.75V20h-13zM0 20v-1.5c0-1.39 1.89-2.56 4.45-2.9-.59.68-.95 1.62-.95 2.65V20zm24 0h-3.5v-1.75c0-1.03-.36-1.97-.95-2.65 2.56.34 4.45 1.51 4.45 2.9z"/></svg>
       
     </span>
     <nav>
       
+        <a href="mailto:vrishank06@gmail.com">Vrishank Nehru</a>, 
         <a href="mailto:manvivemula@gmail.com">manvi-smaran</a>
     </nav>
   </span>
