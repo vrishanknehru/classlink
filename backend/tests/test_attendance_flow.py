@@ -40,7 +40,7 @@ def test_exact_threshold_is_accepted(world: World) -> None:
 def test_too_far_is_rejected_and_can_retry_with_same_nonce(world: World) -> None:
     token = world.token()
     ch = world.challenge(token).json()
-    far = world.claim_body(ch, token, rssi=-90)
+    far = world.claim_body(ch, token, rssi=-110)  # weaker than the -100 dBm default
     assert reason(world.claim(far)) == Reason.RSSI_BELOW_THRESHOLD
     near = world.claim_body(ch, token, rssi=-60)
     assert world.claim(near).status_code == 200  # nonce survives a policy rejection

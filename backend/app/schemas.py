@@ -51,7 +51,7 @@ class DeviceOut(BaseModel):
 
 class SessionIn(BaseModel):
     classroom_id: UUID
-    rssi_threshold_dbm: int = Field(default=-75, ge=-100, le=-30)
+    rssi_threshold_dbm: int = Field(default=-100, ge=-100, le=-30)
     sample_window_seconds: int = Field(default=4, ge=1, le=30)
     min_samples: int = Field(default=3, ge=1, le=50)
 
