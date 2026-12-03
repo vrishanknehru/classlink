@@ -62,8 +62,10 @@ void main() {
     final sig = a.signBase64('hello');
     expect(a.verifyBase64('hello', sig), isTrue);
     expect(b.verifyBase64('hello', sig), isFalse);
-    expect(DeviceKey.fromPrivateHex(a.privateHex).publicKeyBase64,
-        a.publicKeyBase64);
+    expect(
+      DeviceKey.fromPrivateHex(a.privateHex).publicKeyBase64,
+      a.publicKeyBase64,
+    );
   });
 
   test('rejects out of range private keys', () {

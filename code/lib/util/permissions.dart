@@ -42,7 +42,9 @@ class BlePermissions {
     return PermissionOutcome.granted;
   }
 
-  static Future<PermissionOutcome> _request(List<Permission> permissions) async {
+  static Future<PermissionOutcome> _request(
+    List<Permission> permissions,
+  ) async {
     final statuses = await permissions.request();
     if (statuses.values.every((status) => status.isGranted)) {
       return PermissionOutcome.granted;

@@ -38,9 +38,9 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     });
     try {
       await AppScope.of(context).api.createProfile(
-            fullName: _name.text.trim(),
-            rollNumber: _roll.text.trim(),
-          );
+        fullName: _name.text.trim(),
+        rollNumber: _roll.text.trim(),
+      );
       widget.onCreated();
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -77,7 +77,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
             controller: _roll,
             decoration: const InputDecoration(
               labelText: 'Roll number',
-              helperText: 'Students must fill this. Teachers can leave it empty.',
+              helperText:
+                  'Students must fill this. Teachers can leave it empty.',
             ),
           ),
           const SizedBox(height: 24),

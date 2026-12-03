@@ -16,8 +16,10 @@ void main() {
 
   test('rejects malformed DER', () {
     expect(() => ecdsaSignatureFromDer([0x31, 0x00]), throwsFormatException);
-    expect(() => ecdsaSignatureFromDer([0x30, 0x05, 0x02]),
-        throwsFormatException);
+    expect(
+      () => ecdsaSignatureFromDer([0x30, 0x05, 0x02]),
+      throwsFormatException,
+    );
   });
 
   test('SPKI wrapper needs an uncompressed point', () {

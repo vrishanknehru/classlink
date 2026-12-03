@@ -24,10 +24,23 @@ abstract class TokenBroadcaster extends ChangeNotifier {
   Future<void> stop();
 }
 
-/// Teacher phone as a BLE peripheral: advertises the ClassLink service and
-/// answers reads of the token characteristic with whatever token the server
-/// issued last. The phone never makes tokens itself; it only relays them.
-class TeacherBroadcaster extends TokenBroadcaster {
+/// A phone as a BLE peripheral: advertises [serviceUuid] and answers reads of
+/// the token characteristic with whatever token the server issued last. The
+/// phone never makes tokens itself; it only serves them.
+///
+/// The teacher phone uses [BleConstants.serviceUuid]; a student relaying for
+/// classmates uses [BleConstants.relayServiceUuid].
+class PeripheralTokenBroadcaster extends TokenBroadcaster {
+  PeripheralTokenBroadcaster(this.serviceUuid) {
+    _stateSub = _manager.stateChanged.listen((event) async {
+      if (event.state == BluetoothLowEnergyState.unauthorized &&
+          Platform.isAndroid) {
+        await _manager.authorize();
+      }
+    });
+  }
+
+  final UUID serviceUuid;
   final PeripheralManager _manager = PeripheralManager();
 
   BroadcastState _state = BroadcastState.idle;
@@ -47,15 +60,6 @@ class TeacherBroadcaster extends TokenBroadcaster {
 
   StreamSubscription<GATTCharacteristicReadRequestedEventArgs>? _readSub;
   StreamSubscription<BluetoothLowEnergyStateChangedEventArgs>? _stateSub;
-
-  TeacherBroadcaster() {
-    _stateSub = _manager.stateChanged.listen((event) async {
-      if (event.state == BluetoothLowEnergyState.unauthorized &&
-          Platform.isAndroid) {
-        await _manager.authorize();
-      }
-    });
-  }
 
   @override
   void updateToken(List<int> token) {
@@ -83,7 +87,7 @@ class TeacherBroadcaster extends TokenBroadcaster {
       );
       await _manager.addService(
         GATTService(
-          uuid: BleConstants.serviceUuid,
+          uuid: serviceUuid,
           isPrimary: true,
           includedServices: [],
           characteristics: [tokenCharacteristic],
@@ -93,7 +97,7 @@ class TeacherBroadcaster extends TokenBroadcaster {
       // Service UUID only: it fits a legacy advertisement on both platforms,
       // and leaving the name out stops the plugin renaming an Android phone.
       await _manager.startAdvertising(
-        Advertisement(serviceUUIDs: [BleConstants.serviceUuid]),
+        Advertisement(serviceUUIDs: [serviceUuid]),
       );
       _state = BroadcastState.broadcasting;
     } on BluetoothUnavailableException catch (e) {
@@ -159,4 +163,14 @@ class TeacherBroadcaster extends TokenBroadcaster {
     _stateSub?.cancel();
     super.dispose();
   }
+}
+
+/// The teacher phone's broadcaster.
+class TeacherBroadcaster extends PeripheralTokenBroadcaster {
+  TeacherBroadcaster() : super(BleConstants.serviceUuid);
+}
+
+/// A directly checked in student's phone, relaying for classmates.
+class RelayBroadcaster extends PeripheralTokenBroadcaster {
+  RelayBroadcaster() : super(BleConstants.relayServiceUuid);
 }

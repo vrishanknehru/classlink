@@ -24,14 +24,18 @@ from psycopg_pool import ConnectionPool
 from app.domain import (
     Attendance,
     AttendanceSource,
+    AttendanceStats,
     AttendanceStatus,
     Challenge,
     Classroom,
     Device,
+    HistoryRow,
+    PastSession,
     Profile,
     Role,
     RosterRow,
     Session,
+    StudentStats,
 )
 
 Row = dict[str, Any]
@@ -94,7 +98,34 @@ def _attendance(r: Row) -> Attendance:
         r["created_at"],
         r["corrected_by"],
         r["correction_reason"],
+        r["relay_hop"],
+        r["relayed_by"],
+        r["relay_ref"],
     )
+
+
+# Per enrolled student: ended sessions held since they joined (plus any earlier
+# one they have a record for, such as joining mid session and checking in), and
+# how many of those they were present for. Running sessions do not count yet.
+_STATS_CTE = (
+    "with held as ("
+    " select e.student_id, s.id as session_id"
+    " from enrollments e join sessions s on s.classroom_id = e.classroom_id"
+    " where e.classroom_id = %(classroom_id)s and s.ended_at is not null"
+    " and (s.started_at >= e.joined_at or exists (select 1 from attendance x"
+    " where x.session_id = s.id and x.student_id = e.student_id))"
+    "), stats as ("
+    " select h.student_id, count(*) as held,"
+    " count(*) filter (where a.status = 'present') as attended"
+    " from held h left join attendance a"
+    " on a.session_id = h.session_id and a.student_id = h.student_id"
+    " group by h.student_id"
+    ") "
+)
+
+
+def _stats(r: Row) -> AttendanceStats:
+    return AttendanceStats(int(r["held"] or 0), int(r["attended"] or 0))
 
 
 def _audit(
@@ -351,6 +382,7 @@ class Database:
         sample_count: int,
         observed_at: datetime,
         now: datetime,
+        relayed_by: UUID | None = None,
     ) -> tuple[Attendance, bool]:
         """Consume the challenge and record attendance atomically.
 
@@ -358,6 +390,10 @@ class Database:
         record with created=False. Raises NonceAlreadyUsed if another claim consumed the
         challenge, and DuplicateAttendance if the student is already present in this session;
         in both cases nothing is written.
+
+        A direct claim gets a random relay_ref so the student's phone can relay
+        for classmates. A relayed claim (relayed_by set) records who relayed it
+        and gets no relay_ref, which keeps relaying to one hop.
         """
         with self._conn() as conn:
             try:
@@ -369,24 +405,65 @@ class Database:
                     ).fetchone()
                     if consumed is None:
                         raise NonceAlreadyUsed
-                    row = conn.execute(
-                        "insert into attendance (session_id, student_id, status, source, "
-                        "median_rssi, sample_count, observed_at, device_id, challenge_id) "
-                        "values (%s, %s, 'present', 'ble_claim', %s, %s, %s, %s, %s) "
-                        "on conflict (session_id, student_id) do nothing returning *",
-                        (challenge.session_id, challenge.student_id, median_rssi, sample_count,
-                         observed_at, device_id, challenge.id),
-                    ).fetchone()  # fmt: skip
+                    hop = 0 if relayed_by is None else 1
+                    row = None
+                    for _ in range(10):
+                        ref = secrets.token_hex(4) if relayed_by is None else None
+                        try:
+                            with conn.transaction():
+                                row = conn.execute(
+                                    "insert into attendance (session_id, student_id, status, "
+                                    "source, median_rssi, sample_count, observed_at, device_id, "
+                                    "challenge_id, relay_hop, relayed_by, relay_ref) "
+                                    "values (%s, %s, 'present', 'ble_claim', %s, %s, %s, %s, %s, "
+                                    "%s, %s, %s) "
+                                    "on conflict (session_id, student_id) do nothing returning *",
+                                    (challenge.session_id, challenge.student_id, median_rssi,
+                                     sample_count, observed_at, device_id, challenge.id, hop,
+                                     relayed_by, ref),
+                                ).fetchone()  # fmt: skip
+                            break
+                        except errors.UniqueViolation as exc:
+                            if exc.diag.constraint_name != "attendance_relay_ref":
+                                raise
+                            continue  # relay_ref collision, pick another
                     if row is None:
                         raise DuplicateAttendance
                     _audit(conn, "claim_accepted", challenge.student_id, "session",
-                           challenge.session_id, {"median_rssi": median_rssi})  # fmt: skip
+                           challenge.session_id, {"median_rssi": median_rssi,
+                                                  "relay_hop": hop,
+                                                  "relayed_by": relayed_by})  # fmt: skip
                     return _attendance(row), True
             except NonceAlreadyUsed:
                 existing = self.attendance_for_challenge(challenge.id)
                 if existing is not None:
                     return existing, False
                 raise
+
+    def relay_source(self, session_id: UUID, relay_ref: str) -> Attendance | None:
+        """The direct, still present record a relay token points at, if any."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "select * from attendance where session_id = %s and relay_ref = %s "
+                "and status = 'present' and source = 'ble_claim' and relay_hop = 0",
+                (session_id, relay_ref),
+            ).fetchone()
+        return _attendance(row) if row else None
+
+    def attendance_for(self, session_id: UUID, student_id: UUID) -> Attendance | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "select * from attendance where session_id = %s and student_id = %s",
+                (session_id, student_id),
+            ).fetchone()
+        return _attendance(row) if row else None
+
+    def profile_name(self, user_id: UUID) -> str | None:
+        with self._conn() as conn:
+            row = conn.execute(
+                "select full_name from profiles where id = %s", (user_id,)
+            ).fetchone()
+        return row["full_name"] if row else None
 
     def list_attendance(self, session_id: UUID) -> list[Attendance]:
         with self._conn() as conn:
@@ -398,11 +475,16 @@ class Database:
     def roster(self, session: Session) -> list[RosterRow]:
         with self._conn() as conn:
             rows = conn.execute(
-                "select p.id, p.full_name, p.roll_number, a.status, a.source, a.median_rssi, "
-                "a.created_at from enrollments e join profiles p on p.id = e.student_id "
-                "left join attendance a on a.student_id = p.id and a.session_id = %s "
-                "where e.classroom_id = %s order by p.roll_number, p.full_name",
-                (session.id, session.classroom_id),
+                _STATS_CTE
+                + "select p.id, p.full_name, p.roll_number, a.status, a.source, a.median_rssi, "
+                "a.created_at, coalesce(a.relay_hop, 0) as relay_hop, a.correction_reason, "
+                "r.full_name as relayed_by_name, st.held, st.attended "
+                "from enrollments e join profiles p on p.id = e.student_id "
+                "left join attendance a on a.student_id = p.id and a.session_id = %(session_id)s "
+                "left join profiles r on r.id = a.relayed_by "
+                "left join stats st on st.student_id = p.id "
+                "where e.classroom_id = %(classroom_id)s order by p.roll_number, p.full_name",
+                {"session_id": session.id, "classroom_id": session.classroom_id},
             ).fetchall()
         return [
             RosterRow(
@@ -413,9 +495,96 @@ class Database:
                 AttendanceSource(r["source"]) if r["source"] else None,
                 r["median_rssi"],
                 r["created_at"],
+                r["relay_hop"],
+                r["relayed_by_name"],
+                r["correction_reason"],
+                _stats(r),
             )  # fmt: skip
             for r in rows
         ]
+
+    # --- reports ----------------------------------------------------------
+    def classroom_stats(self, classroom_id: UUID) -> list[StudentStats]:
+        """Every enrolled student's attendance, lowest percentage first."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                _STATS_CTE + "select p.id, p.full_name, p.roll_number, st.held, st.attended "
+                "from enrollments e join profiles p on p.id = e.student_id "
+                "left join stats st on st.student_id = p.id "
+                "where e.classroom_id = %(classroom_id)s order by p.roll_number, p.full_name",
+                {"classroom_id": classroom_id},
+            ).fetchall()
+        out = [StudentStats(r["id"], r["full_name"], r["roll_number"], _stats(r)) for r in rows]
+        return sorted(out, key=lambda s: (s.stats.percent is None, s.stats.percent or 0.0))
+
+    def student_history(self, classroom_id: UUID, student_id: UUID) -> list[HistoryRow]:
+        """Each ended session the student could attend, newest first.
+
+        A session with no record for the student counts as absent.
+        """
+        with self._conn() as conn:
+            rows = conn.execute(
+                "select s.id, s.started_at, s.ended_at, coalesce(a.status, 'absent') as status, "
+                "a.source, a.median_rssi, coalesce(a.relay_hop, 0) as relay_hop, "
+                "r.full_name as relayed_by_name, a.correction_reason "
+                "from enrollments e join sessions s on s.classroom_id = e.classroom_id "
+                "left join attendance a on a.session_id = s.id and a.student_id = e.student_id "
+                "left join profiles r on r.id = a.relayed_by "
+                "where e.classroom_id = %s and e.student_id = %s and s.ended_at is not null "
+                "and (s.started_at >= e.joined_at or a.id is not null) "
+                "order by s.started_at desc",
+                (classroom_id, student_id),
+            ).fetchall()
+        return [
+            HistoryRow(
+                r["id"],
+                r["started_at"],
+                r["ended_at"],
+                AttendanceStatus(r["status"]),
+                AttendanceSource(r["source"]) if r["source"] else None,
+                r["median_rssi"],
+                r["relay_hop"],
+                r["relayed_by_name"],
+                r["correction_reason"],
+            )  # fmt: skip
+            for r in rows
+        ]
+
+    def classroom_sessions(self, classroom_id: UUID) -> list[PastSession]:
+        """Ended sessions, newest first, with present and enrolled counts."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "select s.id, s.started_at, s.ended_at, "
+                "(select count(*) from attendance a where a.session_id = s.id "
+                " and a.status = 'present') as present, "
+                "(select count(*) from enrollments e where e.classroom_id = s.classroom_id "
+                " and e.joined_at <= s.started_at) as enrolled "
+                "from sessions s where s.classroom_id = %s and s.ended_at is not null "
+                "order by s.started_at desc",
+                (classroom_id,),
+            ).fetchall()
+        return [
+            PastSession(r["id"], r["started_at"], r["ended_at"], r["present"], r["enrolled"])
+            for r in rows
+        ]
+
+    def attendance_matrix(self, classroom_id: UUID) -> list[Row]:
+        """Every attendance record of the classroom's ended sessions."""
+        with self._conn() as conn:
+            return conn.execute(
+                "select a.session_id, a.student_id, a.status, a.source, a.relay_hop "
+                "from attendance a join sessions s on s.id = a.session_id "
+                "where s.classroom_id = %s and s.ended_at is not null",
+                (classroom_id,),
+            ).fetchall()
+
+    def enrollment_dates(self, classroom_id: UUID) -> dict[UUID, datetime]:
+        with self._conn() as conn:
+            rows = conn.execute(
+                "select student_id, joined_at from enrollments where classroom_id = %s",
+                (classroom_id,),
+            ).fetchall()
+        return {r["student_id"]: r["joined_at"] for r in rows}
 
     def correct_attendance(
         self,

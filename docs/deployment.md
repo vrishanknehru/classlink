@@ -16,7 +16,8 @@ the team. Nothing here asks you to put a secret in the repository.
 ## 1. Create the Supabase project
 
 1. Create a project at supabase.com. Note the region and the database password.
-2. Open **SQL Editor**, paste `backend/migrations/0001_init.sql`, and run it.
+2. Open **SQL Editor**. Paste and run each file in `backend/migrations/` in
+   order: `0001_init.sql`, then `0002_relay_and_stats.sql`.
    It creates the tables, the row level security policies, and the helper
    functions. It does not seed any data.
 3. Collect three values:

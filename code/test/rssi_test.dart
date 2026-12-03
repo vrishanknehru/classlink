@@ -40,10 +40,10 @@ void main() {
 
   group('evaluateWindow', () {
     test('no samples is too few, with no median', () {
-      expect(
-        evaluateWindow([], thresholdDbm: -75, minSamples: 3),
-        (WindowVerdict.tooFewSamples, null),
-      );
+      expect(evaluateWindow([], thresholdDbm: -75, minSamples: 3), (
+        WindowVerdict.tooFewSamples,
+        null,
+      ));
     });
 
     test('fewer samples than the policy asks for is too few', () {

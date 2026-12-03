@@ -67,7 +67,10 @@ class _ProfileLoaderState extends State<_ProfileLoader> {
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
           return const Scaffold(
-            body: CenteredMessage(message: 'Loading your account…', loading: true),
+            body: CenteredMessage(
+              message: 'Loading your account…',
+              loading: true,
+            ),
           );
         }
         if (snap.hasError) {

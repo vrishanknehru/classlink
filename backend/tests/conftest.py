@@ -34,7 +34,7 @@ from app.config import Settings
 from app.db import Database
 from app.main import create_app
 
-MIGRATION = Path(__file__).resolve().parent.parent / "migrations" / "0001_init.sql"
+MIGRATIONS = sorted((Path(__file__).resolve().parent.parent / "migrations").glob("*.sql"))
 JWT_SECRET = "test-jwt-secret-0123456789abcdef"
 HMAC_SECRET = "test-hmac-secret-0123456789abcdef"
 START = datetime(2026, 10, 15, 12, 0, 0, tzinfo=UTC)
@@ -122,7 +122,8 @@ def migrated_url(pg_url: str) -> str:
         conn.execute("drop schema if exists auth cascade")
         conn.execute("create schema public")
         conn.execute(SUPABASE_STUB)
-        conn.execute(MIGRATION.read_text())
+        for migration in MIGRATIONS:
+            conn.execute(migration.read_text())
     return pg_url
 
 
@@ -166,7 +167,7 @@ def settings(migrated_url: str) -> Settings:
         database_url=migrated_url,
         jwt_secret=JWT_SECRET,
         token_hmac_secret=HMAC_SECRET,
-        teacher_emails=["teacher@example.edu"],
+        teacher_emails=["teacher@example.edu", "other@example.edu"],
     )
 
 
@@ -293,6 +294,49 @@ class World:
         resp = self.challenge(token_hex)
         assert resp.status_code == 200, resp.text
         return self.claim(self.claim_body(resp.json(), token_hex, **kwargs))
+
+    def enroll(self, new_user: Callable[..., User], email: str, name: str, roll: str) -> Student:
+        """Another student in the classroom with their own bound device."""
+        user = new_user(email, name, roll)
+        joined = self.client.post(
+            "/v1/classrooms/join",
+            json={"join_code": self.classroom["join_code"]},
+            headers=user.headers,
+        )
+        assert joined.status_code == 200, joined.text
+        key = DeviceKey()
+        bound = self.client.put(
+            "/v1/devices/me", json={"public_key": key.public_b64}, headers=user.headers
+        )
+        assert bound.status_code == 200, bound.text
+        return Student(user, key)
+
+    def check_in_as(self, who: Student, token_hex: str | None = None, **kwargs: Any) -> Any:
+        """Challenge then claim as `who`. Returns the first non 200 response, if any."""
+        token_hex = token_hex or self.token()
+        resp = self.challenge(token_hex, user=who.user)
+        if resp.status_code != 200:
+            return resp
+        body = self.claim_body(resp.json(), token_hex, key=who.key, **kwargs)
+        return self.claim(body, user=who.user)
+
+    def relay_token(self, user: User | None = None) -> Any:
+        return self.client.get(
+            f"/v1/attendance/sessions/{self.session['id']}/relay-token",
+            headers=(user or self.student).headers,
+        )
+
+    def end_session(self) -> None:
+        resp = self.client.post(
+            f"/v1/sessions/{self.session['id']}/end", headers=self.teacher.headers
+        )
+        assert resp.status_code == 200, resp.text
+
+
+@dataclass
+class Student:
+    user: User
+    key: DeviceKey
 
 
 @pytest.fixture

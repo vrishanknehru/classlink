@@ -53,7 +53,10 @@ void main() {
       }),
     );
     await auth.signIn(' t@x.edu ', 'secret1');
-    expect(seen.url.toString(), 'https://sb.test/auth/v1/token?grant_type=password');
+    expect(
+      seen.url.toString(),
+      'https://sb.test/auth/v1/token?grant_type=password',
+    );
     expect(seen.headers['apikey'], 'anon');
     expect(jsonDecode(seen.body), {'email': 't@x.edu', 'password': 'secret1'});
     expect(await auth.validAccessToken(), access);
@@ -67,8 +70,14 @@ void main() {
     final now = DateTime.utc(2026, 10, 15, 12);
     final soon = now.add(const Duration(seconds: 30));
     final later = now.add(const Duration(hours: 1));
-    final first = _jwt({'sub': 'u1', 'exp': soon.millisecondsSinceEpoch ~/ 1000});
-    final second = _jwt({'sub': 'u1', 'exp': later.millisecondsSinceEpoch ~/ 1000});
+    final first = _jwt({
+      'sub': 'u1',
+      'exp': soon.millisecondsSinceEpoch ~/ 1000,
+    });
+    final second = _jwt({
+      'sub': 'u1',
+      'exp': later.millisecondsSinceEpoch ~/ 1000,
+    });
     final calls = <String>[];
     final auth = AuthService(
       _config,

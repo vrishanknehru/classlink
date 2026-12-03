@@ -110,4 +110,79 @@ void main() {
     expect(fixed.isPresent, isTrue);
     expect(fixed.isManual, isTrue);
   });
+
+  test('roster row carries relay and attendance fields', () {
+    final r = RosterRow.fromJson({
+      'student_id': 'u5',
+      'full_name': 'Bob',
+      'roll_number': null,
+      'status': 'present',
+      'source': 'ble_claim',
+      'median_rssi': -80,
+      'recorded_at': '2026-11-26T09:05:00Z',
+      'relay_hop': 1,
+      'relayed_by_name': 'Ada',
+      'held': 4,
+      'attended': 1,
+      'pct': 25,
+    });
+    expect(r.viaRelay, isTrue);
+    expect(r.relayedByName, 'Ada');
+    expect(r.stats.pct, 25.0);
+    expect((r.stats.held, r.stats.attended), (4, 1));
+  });
+
+  test('student report parses stats and history', () {
+    final report = StudentReport.fromJson({
+      'student': {
+        'student_id': 'u5',
+        'full_name': 'Bob',
+        'roll_number': '1024160002',
+        'held': 0,
+        'attended': 0,
+        'pct': null,
+      },
+      'history': [
+        {
+          'session_id': 's1',
+          'started_at': '2026-11-26T09:00:00Z',
+          'ended_at': null,
+          'status': 'absent',
+          'source': 'manual_correction',
+          'median_rssi': null,
+          'relay_hop': 0,
+          'relayed_by_name': null,
+          'correction_reason': 'left early',
+        },
+      ],
+    });
+    expect(report.student.stats.pct, isNull);
+    final h = report.history.single;
+    expect(h.isPresent, isFalse);
+    expect(h.isManual, isTrue);
+    expect(h.correctionReason, 'left early');
+    expect(h.startedAt.isUtc, isTrue);
+  });
+
+  test('past session and my classroom attendance', () {
+    final past = PastSession.fromJson({
+      'id': 's1',
+      'started_at': '2026-11-26T09:00:00Z',
+      'ended_at': '2026-11-26T10:00:00Z',
+      'present': 3,
+      'enrolled': 4,
+    });
+    expect((past.present, past.enrolled), (3, 4));
+    final mine = ClassroomAttendance.fromJson({
+      'classroom_id': 'c1',
+      'classroom_name': 'Networks',
+      'held': 1,
+      'attended': 1,
+      'pct': 100.0,
+      'history': <Object>[],
+    });
+    expect(mine.classroomName, 'Networks');
+    expect(mine.stats.pct, 100.0);
+    expect(mine.history, isEmpty);
+  });
 }

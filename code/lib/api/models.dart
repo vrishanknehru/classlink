@@ -140,6 +140,11 @@ class AttendanceRecord {
   final int? medianRssi;
   final DateTime recordedAt;
 
+  /// 1 when the student checked in through a classmate's phone.
+  final int relayHop;
+  final String? relayedByName;
+  final String? correctionReason;
+
   const AttendanceRecord({
     required this.sessionId,
     required this.studentId,
@@ -147,7 +152,12 @@ class AttendanceRecord {
     required this.source,
     required this.medianRssi,
     required this.recordedAt,
+    this.relayHop = 0,
+    this.relayedByName,
+    this.correctionReason,
   });
+
+  bool get viaRelay => relayHop > 0;
 
   factory AttendanceRecord.fromJson(Map<String, dynamic> j) => AttendanceRecord(
     sessionId: j['session_id'] as String,
@@ -156,6 +166,9 @@ class AttendanceRecord {
     source: j['source'] as String,
     medianRssi: j['median_rssi'] as int?,
     recordedAt: _time(j['recorded_at'])!,
+    relayHop: j['relay_hop'] as int? ?? 0,
+    relayedByName: j['relayed_by_name'] as String?,
+    correctionReason: j['correction_reason'] as String?,
   );
 }
 
@@ -173,6 +186,28 @@ class ClaimResult {
   );
 }
 
+/// Classes held, classes attended and the percentage (null until a class
+/// has been held). See backend/app/api/reports.py for the policy.
+class AttendanceStats {
+  final int held;
+  final int attended;
+  final double? pct;
+
+  const AttendanceStats({
+    required this.held,
+    required this.attended,
+    required this.pct,
+  });
+
+  static const empty = AttendanceStats(held: 0, attended: 0, pct: null);
+
+  factory AttendanceStats.fromJson(Map<String, dynamic> j) => AttendanceStats(
+    held: j['held'] as int? ?? 0,
+    attended: j['attended'] as int? ?? 0,
+    pct: (j['pct'] as num?)?.toDouble(),
+  );
+}
+
 class RosterRow {
   final String studentId;
   final String fullName;
@@ -181,6 +216,10 @@ class RosterRow {
   final String? source;
   final int? medianRssi;
   final DateTime? recordedAt;
+  final int relayHop;
+  final String? relayedByName;
+  final String? correctionReason;
+  final AttendanceStats stats;
 
   const RosterRow({
     required this.studentId,
@@ -190,10 +229,15 @@ class RosterRow {
     required this.source,
     required this.medianRssi,
     required this.recordedAt,
+    this.relayHop = 0,
+    this.relayedByName,
+    this.correctionReason,
+    this.stats = AttendanceStats.empty,
   });
 
   bool get isPresent => status == 'present';
   bool get isManual => source == 'manual_correction';
+  bool get viaRelay => relayHop > 0;
 
   factory RosterRow.fromJson(Map<String, dynamic> j) => RosterRow(
     studentId: j['student_id'] as String,
@@ -203,5 +247,139 @@ class RosterRow {
     source: j['source'] as String?,
     medianRssi: j['median_rssi'] as int?,
     recordedAt: _time(j['recorded_at']),
+    relayHop: j['relay_hop'] as int? ?? 0,
+    relayedByName: j['relayed_by_name'] as String?,
+    correctionReason: j['correction_reason'] as String?,
+    stats: AttendanceStats.fromJson(j),
   );
+}
+
+/// One enrolled student's attendance in a classroom.
+class StudentStats {
+  final String studentId;
+  final String fullName;
+  final String? rollNumber;
+  final AttendanceStats stats;
+
+  const StudentStats({
+    required this.studentId,
+    required this.fullName,
+    required this.rollNumber,
+    required this.stats,
+  });
+
+  factory StudentStats.fromJson(Map<String, dynamic> j) => StudentStats(
+    studentId: j['student_id'] as String,
+    fullName: j['full_name'] as String,
+    rollNumber: j['roll_number'] as String?,
+    stats: AttendanceStats.fromJson(j),
+  );
+}
+
+/// One held session in a student's history. A session with no record is
+/// reported by the server as absent.
+class HistoryRow {
+  final String sessionId;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+  final String status;
+  final String? source;
+  final int? medianRssi;
+  final int relayHop;
+  final String? relayedByName;
+  final String? correctionReason;
+
+  const HistoryRow({
+    required this.sessionId,
+    required this.startedAt,
+    required this.endedAt,
+    required this.status,
+    required this.source,
+    required this.medianRssi,
+    required this.relayHop,
+    required this.relayedByName,
+    required this.correctionReason,
+  });
+
+  bool get isPresent => status == 'present';
+  bool get isManual => source == 'manual_correction';
+  bool get viaRelay => relayHop > 0;
+
+  factory HistoryRow.fromJson(Map<String, dynamic> j) => HistoryRow(
+    sessionId: j['session_id'] as String,
+    startedAt: _time(j['started_at'])!,
+    endedAt: _time(j['ended_at']),
+    status: j['status'] as String,
+    source: j['source'] as String?,
+    medianRssi: j['median_rssi'] as int?,
+    relayHop: j['relay_hop'] as int? ?? 0,
+    relayedByName: j['relayed_by_name'] as String?,
+    correctionReason: j['correction_reason'] as String?,
+  );
+}
+
+class StudentReport {
+  final StudentStats student;
+  final List<HistoryRow> history;
+
+  const StudentReport({required this.student, required this.history});
+
+  factory StudentReport.fromJson(Map<String, dynamic> j) => StudentReport(
+    student: StudentStats.fromJson(j['student'] as Map<String, dynamic>),
+    history: (j['history'] as List)
+        .cast<Map<String, dynamic>>()
+        .map(HistoryRow.fromJson)
+        .toList(),
+  );
+}
+
+/// An ended session with its present and enrolled counts.
+class PastSession {
+  final String id;
+  final DateTime startedAt;
+  final DateTime? endedAt;
+  final int present;
+  final int enrolled;
+
+  const PastSession({
+    required this.id,
+    required this.startedAt,
+    required this.endedAt,
+    required this.present,
+    required this.enrolled,
+  });
+
+  factory PastSession.fromJson(Map<String, dynamic> j) => PastSession(
+    id: j['id'] as String,
+    startedAt: _time(j['started_at'])!,
+    endedAt: _time(j['ended_at']),
+    present: j['present'] as int,
+    enrolled: j['enrolled'] as int,
+  );
+}
+
+/// The signed in student's attendance in one of their classrooms.
+class ClassroomAttendance {
+  final String classroomId;
+  final String classroomName;
+  final AttendanceStats stats;
+  final List<HistoryRow> history;
+
+  const ClassroomAttendance({
+    required this.classroomId,
+    required this.classroomName,
+    required this.stats,
+    required this.history,
+  });
+
+  factory ClassroomAttendance.fromJson(Map<String, dynamic> j) =>
+      ClassroomAttendance(
+        classroomId: j['classroom_id'] as String,
+        classroomName: j['classroom_name'] as String,
+        stats: AttendanceStats.fromJson(j),
+        history: (j['history'] as List)
+            .cast<Map<String, dynamic>>()
+            .map(HistoryRow.fromJson)
+            .toList(),
+      );
 }

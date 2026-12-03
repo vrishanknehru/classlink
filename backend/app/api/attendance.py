@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, NoReturn
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app import claims, crypto
+from app import claims, crypto, tokens
 from app.config import Settings
 from app.db import Database, DuplicateAttendance, NonceAlreadyUsed
 from app.domain import Attendance, Profile, Reason
@@ -19,6 +19,8 @@ from app.schemas import (
     ClaimIn,
     ClaimOut,
     RejectionDetail,
+    TokenOut,
+    attendance_out,
 )
 from app.security import get_db, get_now, get_settings, require_student
 
@@ -46,15 +48,20 @@ def _reject(
     )
 
 
-def _attendance_out(a: Attendance) -> AttendanceOut:
-    return AttendanceOut(
-        session_id=a.session_id,
-        student_id=a.student_id,
-        status=a.status,
-        source=a.source,
-        median_rssi=a.median_rssi,
-        recorded_at=a.created_at,
-    )
+def _attendance_out(db: Database, a: Attendance) -> AttendanceOut:
+    name = db.profile_name(a.relayed_by) if a.relayed_by else None
+    return attendance_out(a, name)
+
+
+def _relayer(db: Database, session_id: UUID, parsed: tokens.ParsedToken) -> UUID | None:
+    """The student whose phone served a relay token, or None if the relay is not allowed.
+
+    The relayer must still hold a direct, present record in this session. A
+    teacher correcting them to absent switches their relay off.
+    """
+    assert parsed.relay_ref is not None
+    source = db.relay_source(session_id, parsed.relay_ref)
+    return source.student_id if source else None
 
 
 @router.post("/challenge", response_model=ChallengeOut)
@@ -78,6 +85,10 @@ def create_challenge(
     )
     if reason is not None:
         _reject(db, student, reason, "challenge", session.id)
+    if parsed.is_relay:
+        relayer = _relayer(db, session.id, parsed)
+        if relayer is None or relayer == student.id:
+            _reject(db, student, Reason.RELAY_NOT_ALLOWED, "challenge", session.id)
     if not db.is_enrolled(session.classroom_id, student.id):
         _reject(db, student, Reason.NOT_ENROLLED, "challenge", session.id)
     if db.active_device(student.id) is None:
@@ -108,11 +119,19 @@ def submit_claim(body: ClaimIn, student: Student, db: Db, cfg: Cfg, now: Now) ->
         existing = db.attendance_for_challenge(challenge.id)
         if existing is None:
             _reject(db, student, Reason.NONCE_REUSED, "claim", session.id)
-        return ClaimOut(duplicate_retry=True, attendance=_attendance_out(existing))
+        return ClaimOut(duplicate_retry=True, attendance=_attendance_out(db, existing))
 
     reason = claims.check_challenge(challenge, token_hex=body.token_hex, now=now)
     if reason is not None:
         _reject(db, student, reason, "claim", session.id)
+
+    # The relay is checked again: the relayer may have been marked absent since.
+    relayed_by: UUID | None = None
+    parsed = claims.decode_token_hex(challenge.token_hex)
+    if parsed is not None and parsed.is_relay:
+        relayed_by = _relayer(db, session.id, parsed)
+        if relayed_by is None or relayed_by == student.id:
+            _reject(db, student, Reason.RELAY_NOT_ALLOWED, "claim", session.id)
 
     device = db.active_device(student.id)
     if device is None:
@@ -146,9 +165,42 @@ def submit_claim(body: ClaimIn, student: Student, db: Db, cfg: Cfg, now: Now) ->
             sample_count=body.sample_count,
             observed_at=body.observed_at,
             now=now,
+            relayed_by=relayed_by,
         )
     except DuplicateAttendance:
         _reject(db, student, Reason.DUPLICATE, "claim", session.id)
     except NonceAlreadyUsed:
         _reject(db, student, Reason.NONCE_REUSED, "claim", session.id)
-    return ClaimOut(duplicate_retry=not created, attendance=_attendance_out(record))
+    return ClaimOut(duplicate_retry=not created, attendance=_attendance_out(db, record))
+
+
+@router.get("/sessions/{session_id}/relay-token", response_model=TokenOut)
+def relay_token(session_id: UUID, student: Student, db: Db, cfg: Cfg, now: Now) -> TokenOut:
+    """The relay token for this student's phone to serve right now. Fetch again each period.
+
+    Only a student who checked in directly from the teacher's phone, and is still
+    marked present, gets one. A relayed student cannot relay further.
+    """
+    session = db.get_session(session_id)
+    if session is None or not db.is_enrolled(session.classroom_id, student.id):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="session_not_found")
+    if not session.active:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="session_not_active")
+    record = db.attendance_for(session.id, student.id)
+    if (
+        record is None
+        or record.relay_ref is None
+        or db.relay_source(session.id, record.relay_ref) is None
+    ):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="relay_not_allowed")
+    period = cfg.token_period_seconds
+    epoch = tokens.epoch_for(now.timestamp(), period)
+    raw = tokens.make_relay_token(
+        cfg.token_hmac_secret.encode(), session.id, session.alias, epoch, record.relay_ref
+    )
+    return TokenOut(
+        token_hex=raw.hex(),
+        epoch=epoch,
+        period_seconds=period,
+        expires_at=datetime.fromtimestamp((epoch + 1) * period, tz=UTC),
+    )

@@ -4,6 +4,9 @@ import 'package:flutter/services.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../app_services.dart';
+import '../theme.dart';
+import '../util/attendance_band.dart';
+import 'teacher_classroom_screen.dart';
 import 'teacher_session_screen.dart';
 import 'widgets.dart';
 
@@ -24,9 +27,15 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     _rooms ??= AppScope.of(context).api.classrooms();
   }
 
+  /// Bumped on reload so each card fetches fresh attendance numbers.
+  int _generation = 0;
+
   Future<void> _reload() async {
     final next = AppScope.of(context).api.classrooms();
-    setState(() => _rooms = next);
+    setState(() {
+      _rooms = next;
+      _generation++;
+    });
     await next.catchError((_) => <Classroom>[]);
   }
 
@@ -75,25 +84,33 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
             }
             if (snap.hasError) {
               final e = snap.error;
-              return ListView(children: [
-                CenteredMessage(
-                  icon: Icons.cloud_off,
-                  message: e is ApiException ? e.message : '$e',
-                  actions: [
-                    FilledButton(onPressed: _reload, child: const Text('Retry')),
-                  ],
-                ),
-              ]);
+              return ListView(
+                children: [
+                  CenteredMessage(
+                    icon: Icons.cloud_off,
+                    message: e is ApiException ? e.message : '$e',
+                    actions: [
+                      FilledButton(
+                        onPressed: _reload,
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ],
+              );
             }
             final rooms = snap.data!;
             if (rooms.isEmpty) {
-              return ListView(children: const [
-                CenteredMessage(
-                  icon: Icons.meeting_room_outlined,
-                  message: 'No classrooms yet. Create one, then share its '
-                      'join code with your students.',
-                ),
-              ]);
+              return ListView(
+                children: const [
+                  CenteredMessage(
+                    icon: Icons.meeting_room_outlined,
+                    message:
+                        'No classrooms yet. Create one, then share its '
+                        'join code with your students.',
+                  ),
+                ],
+              );
             }
             return ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
@@ -101,10 +118,17 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               separatorBuilder: (_, _) => const SizedBox(height: 8),
               itemBuilder: (context, i) {
                 if (i == 0) {
-                  return Text('Hello, ${widget.profile.fullName}',
-                      style: Theme.of(context).textTheme.titleMedium);
+                  return Text(
+                    'Hello, ${widget.profile.fullName}',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  );
                 }
-                return _ClassroomCard(room: rooms[i - 1]);
+                final room = rooms[i - 1];
+                return _ClassroomCard(
+                  key: ValueKey('${room.id}#$_generation'),
+                  room: room,
+                  onReturn: _reload,
+                );
               },
             );
           },
@@ -114,44 +138,108 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
   }
 }
 
-class _ClassroomCard extends StatelessWidget {
+class _ClassroomCard extends StatefulWidget {
   final Classroom room;
-  const _ClassroomCard({required this.room});
+  final VoidCallback onReturn;
+  const _ClassroomCard({super.key, required this.room, required this.onReturn});
+
+  @override
+  State<_ClassroomCard> createState() => _ClassroomCardState();
+}
+
+class _ClassroomCardState extends State<_ClassroomCard> {
+  Future<List<StudentStats>>? _students;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _students ??= AppScope.of(context).api.classroomStudents(widget.room.id);
+  }
+
+  Future<void> _open(Widget screen) async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+    widget.onReturn();
+  }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final room = widget.room;
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(room.name, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                Text('Join code: ${room.joinCode}'),
-                IconButton(
-                  tooltip: 'Copy join code',
-                  icon: const Icon(Icons.copy, size: 18),
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: room.joinCode));
-                    showSnack(context, 'Join code copied');
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              icon: const Icon(Icons.play_arrow),
-              label: const Text('Start attendance'),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => TeacherSessionScreen(classroom: room),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _open(TeacherClassroomScreen(classroom: room)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(room.name, style: theme.textTheme.titleMedium),
+                  ),
+                  IconButton(
+                    tooltip: 'Copy join code ${room.joinCode}',
+                    icon: const Icon(Icons.copy, size: 20),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: room.joinCode));
+                      showSnack(context, 'Join code copied');
+                    },
+                  ),
+                ],
+              ),
+              FutureBuilder<List<StudentStats>>(
+                future: _students,
+                builder: (context, snap) {
+                  final parts = <InlineSpan>[
+                    TextSpan(text: 'Code ${room.joinCode}'),
+                  ];
+                  final students = snap.data;
+                  if (students != null) {
+                    final short = students
+                        .where(
+                          (s) =>
+                              bandFor(s.stats.pct) == AttendanceBand.shortage,
+                        )
+                        .length;
+                    parts.add(TextSpan(text: ' · ${students.length} students'));
+                    if (short > 0) {
+                      parts.add(
+                        TextSpan(
+                          text: ' · $short below ${requiredPercent.toInt()}%',
+                          style: TextStyle(
+                            color: BandColors.resolve(context).onShortage,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      );
+                    }
+                  }
+                  return Text.rich(
+                    TextSpan(children: parts),
+                    style: theme.textTheme.bodyMedium,
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        icon: const Icon(Icons.play_arrow),
+                        label: const Text('Start attendance'),
+                        onPressed: () =>
+                            _open(TeacherSessionScreen(classroom: room)),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

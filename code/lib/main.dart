@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_services.dart';
 import 'screens/home_gate.dart';
+import 'theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -16,32 +17,14 @@ class ClassLinkApp extends StatelessWidget {
   const ClassLinkApp({super.key, required this.services});
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(seedColor: const Color(0xFF3949AB));
-    return AppScope(
-      services: services,
-      child: MaterialApp(
-        title: 'ClassLink',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: scheme,
-          useMaterial3: true,
-          inputDecorationTheme: const InputDecorationTheme(
-            border: OutlineInputBorder(),
-          ),
-        ),
-        darkTheme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF3949AB),
-            brightness: Brightness.dark,
-          ),
-          useMaterial3: true,
-          inputDecorationTheme: const InputDecorationTheme(
-            border: OutlineInputBorder(),
-          ),
-        ),
-        home: const HomeGate(),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => AppScope(
+    services: services,
+    child: MaterialApp(
+      title: 'ClassLink',
+      debugShowCheckedModeBanner: false,
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
+      home: const HomeGate(),
+    ),
+  );
 }

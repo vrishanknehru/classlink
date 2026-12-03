@@ -25,7 +25,9 @@ enum CheckInStep {
 
 /// The student side of SRS UC-1, end to end:
 ///
-/// 1. Scan for a ClassLink teacher phone and pick the strongest one.
+/// 1. Scan for a ClassLink teacher phone and pick the strongest one. If no
+///    teacher is in range, or the teacher stays too far, use the strongest
+///    classmate relay instead (a phone that checked in directly).
 /// 2. Connect for a moment and read the current session token.
 /// 3. Send the token to the server (challenge). The server checks it and
 ///    returns a one time nonce plus the session's signal policy.
@@ -59,6 +61,15 @@ class CheckInController extends ChangeNotifier {
   ClaimResult? _result;
   ClaimResult? get result => _result;
 
+  bool _viaRelay = false;
+
+  /// True while reading from, or after checking in through, a classmate.
+  bool get viaRelay => _viaRelay;
+
+  /// The session of the last accepted check in, for starting a relay.
+  String? _sessionId;
+  String? get sessionId => _sessionId;
+
   bool get isBusy =>
       _step != CheckInStep.idle &&
       _step != CheckInStep.done &&
@@ -74,6 +85,10 @@ class CheckInController extends ChangeNotifier {
   static const _findTimeout = Duration(seconds: 60);
   static const _pickWindow = Duration(milliseconds: 1500);
 
+  /// Too far windows in a row from the teacher before trying a relay that
+  /// meets the threshold.
+  static const _tooFarBeforeRelay = 2;
+
   /// How long we keep trying with one nonce. The server keeps it for two
   /// minutes by default; this is measured on the phone's own clock so a
   /// wrong phone clock cannot make us overrun it.
@@ -88,6 +103,8 @@ class CheckInController extends ChangeNotifier {
     _roomCode = null;
     _lastMedian = null;
     _threshold = null;
+    _viaRelay = false;
+    _sessionId = null;
     _set(CheckInStep.searching);
     _stateSub ??= _central.stateChanged.listen((event) async {
       if (event.state == BluetoothLowEnergyState.unauthorized &&
@@ -97,20 +114,22 @@ class CheckInController extends ChangeNotifier {
     });
     try {
       await waitForPoweredOn(_central);
+      var preferRelay = false;
       for (var attempt = 1; attempt <= _maxAttempts; attempt++) {
         _set(CheckInStep.searching);
-        final peripheral = await _findClassroom();
+        final source = await _findClassroom(preferRelay: preferRelay);
+        _viaRelay = source.isRelay;
         _set(CheckInStep.readingCode);
-        final token = await _readToken(peripheral);
+        final token = await _readToken(source);
         _roomCode = roomCodeOf(token);
         _set(CheckInStep.verifying);
-        final challenge = await _cancellable(
-          api.challenge(bytesToHex(token)),
-        );
+        final challenge = await _cancellable(api.challenge(bytesToHex(token)));
         _threshold = challenge.rssiThresholdDbm;
-        final finished = await _measureAndClaim(peripheral, token, challenge);
-        if (finished) return;
-        // The nonce ran out while the student was too far; start over.
+        final outcome = await _measureAndClaim(source, token, challenge);
+        if (outcome == _Outcome.done) return;
+        // Too far from the teacher with a usable relay nearby: switch.
+        // Otherwise the nonce ran out while too far; start over.
+        preferRelay = outcome == _Outcome.tryRelay;
       }
       _fail('Could not get close enough in time. Move nearer and retry.');
     } on _Cancelled {
@@ -140,14 +159,16 @@ class CheckInController extends ChangeNotifier {
     _set(CheckInStep.idle);
   }
 
-  // Step 1: find the strongest teacher phone nearby.
-  Future<Peripheral> _findClassroom() async {
+  // Step 1: find the strongest teacher phone nearby, or a relay.
+  Future<_Source> _findClassroom({required bool preferRelay}) async {
     final seen = <UUID, Peripheral>{};
+    final relays = <UUID>{};
     final samples = <UUID, List<int>>{};
     final firstSighting = Completer<void>();
     await _startScan((event) {
       final id = event.peripheral.uuid;
       seen[id] = event.peripheral;
+      if (_isRelay(event)) relays.add(id);
       samples.putIfAbsent(id, () => []).add(event.rssi);
       if (!firstSighting.isCompleted) firstSighting.complete();
     });
@@ -161,42 +182,53 @@ class CheckInController extends ChangeNotifier {
     // Give nearby rooms a moment to show up so we pick the closest teacher.
     await _cancellable(Future<void>.delayed(_pickWindow));
     await _stopScan();
+    final teachers = samples.keys.where((id) => !relays.contains(id));
+    final relayIds = samples.keys.where(relays.contains);
+    // A teacher is always preferred, unless we just found it too far.
+    final pool = preferRelay
+        ? (relayIds.isNotEmpty ? relayIds : teachers)
+        : (teachers.isNotEmpty ? teachers : relayIds);
     UUID? best;
     var bestMedian = -1000;
-    for (final entry in samples.entries) {
-      final m = medianRssi(entry.value);
+    for (final id in pool) {
+      final m = medianRssi(samples[id]!);
       if (m > bestMedian) {
         bestMedian = m;
-        best = entry.key;
+        best = id;
       }
     }
-    return seen[best]!;
+    return _Source(seen[best]!, isRelay: relays.contains(best));
   }
 
+  static bool _isRelay(DiscoveredEventArgs event) =>
+      event.advertisement.serviceUUIDs.contains(BleConstants.relayServiceUuid);
+
   // Step 2: connect for a moment and read the token characteristic.
-  Future<List<int>> _readToken(Peripheral peripheral) async {
+  Future<List<int>> _readToken(_Source source) async {
+    final peripheral = source.peripheral;
+    final serviceUuid = source.isRelay
+        ? BleConstants.relayServiceUuid
+        : BleConstants.serviceUuid;
     Object? lastError;
     for (var tryNo = 0; tryNo < 2; tryNo++) {
       _checkCancelled();
       try {
-        await _central
-            .connect(peripheral)
-            .timeout(const Duration(seconds: 10));
+        await _central.connect(peripheral).timeout(const Duration(seconds: 10));
         final services = await _central
             .discoverGATT(peripheral)
             .timeout(const Duration(seconds: 10));
-        final service = services.firstWhere(
-          (s) => s.uuid == BleConstants.serviceUuid,
-        );
+        final service = services.firstWhere((s) => s.uuid == serviceUuid);
         final characteristic = service.characteristics.firstWhere(
           (c) => c.uuid == BleConstants.tokenCharacteristicUuid,
         );
         final value = await _central
             .readCharacteristic(peripheral, characteristic)
             .timeout(const Duration(seconds: 10));
-        if (!looksLikeToken(value)) {
-          throw const _CheckInError(
-            'The teacher phone is not sharing a session code yet. Retry.',
+        if (!looksLikeToken(value) || isRelayToken(value) != source.isRelay) {
+          throw _CheckInError(
+            source.isRelay
+                ? 'That classmate\'s phone is not relaying yet. Retry.'
+                : 'The teacher phone is not sharing a session code yet. Retry.',
           );
         }
         return value.toList();
@@ -215,33 +247,44 @@ class CheckInController extends ChangeNotifier {
     throw _CheckInError('Could not read the classroom code ($lastError).');
   }
 
-  // Steps 4 and 5. Returns false when the nonce ran out before the student
-  // got close enough, so the caller starts again with a fresh token.
-  Future<bool> _measureAndClaim(
-    Peripheral teacher,
+  // Steps 4 and 5. Measures signal from the phone the token came from.
+  Future<_Outcome> _measureAndClaim(
+    _Source source,
     List<int> token,
     Challenge challenge,
   ) async {
     final window = Duration(seconds: challenge.sampleWindowSeconds);
     final deadline = DateTime.now().add(_nonceBudget);
-    final fromTeacher = <int>[];
-    final fromAnyTeacher = <int>[];
+    final fromSource = <int>[];
+    final fromSameKind = <int>[];
+    final relaySamples = <UUID, List<int>>{};
     var emptyWindows = 0;
+    var tooFarInARow = 0;
     await _startScan((event) {
-      fromAnyTeacher.add(event.rssi);
-      if (event.peripheral.uuid == teacher.uuid) fromTeacher.add(event.rssi);
+      final isRelay = _isRelay(event);
+      if (isRelay) {
+        relaySamples
+            .putIfAbsent(event.peripheral.uuid, () => [])
+            .add(event.rssi);
+      }
+      if (isRelay != source.isRelay) return;
+      fromSameKind.add(event.rssi);
+      if (event.peripheral.uuid == source.peripheral.uuid) {
+        fromSource.add(event.rssi);
+      }
     });
     _set(CheckInStep.measuring);
     while (DateTime.now().add(window).isBefore(deadline)) {
-      fromTeacher.clear();
-      fromAnyTeacher.clear();
+      fromSource.clear();
+      fromSameKind.clear();
+      relaySamples.clear();
       await _cancellable(Future<void>.delayed(window));
       // Android can change the advertiser's address between scans. If the
-      // phone we read from seems gone, use any ClassLink teacher in range.
-      var batch = List<int>.of(fromTeacher);
+      // phone we read from seems gone, use any phone of the same kind.
+      var batch = List<int>.of(fromSource);
       if (batch.isEmpty) {
         emptyWindows++;
-        if (emptyWindows >= 2) batch = List<int>.of(fromAnyTeacher);
+        if (emptyWindows >= 2) batch = List<int>.of(fromSameKind);
       }
       final (verdict, median) = evaluateWindow(
         batch,
@@ -250,20 +293,41 @@ class CheckInController extends ChangeNotifier {
       );
       if (median != null) _lastMedian = median;
       if (verdict == WindowVerdict.tooFar) {
+        tooFarInARow++;
         _set(CheckInStep.tooFar);
+        if (!source.isRelay &&
+            tooFarInARow >= _tooFarBeforeRelay &&
+            _anyRelayInRange(relaySamples, challenge)) {
+          await _stopScan();
+          return _Outcome.tryRelay;
+        }
         continue;
       }
+      tooFarInARow = 0;
       if (verdict == WindowVerdict.tooFewSamples) {
         _set(CheckInStep.measuring);
         continue;
       }
       await _stopScan();
       await _submit(token, challenge, median!, batch.length);
-      return true;
+      return _Outcome.done;
     }
     await _stopScan();
-    return false;
+    return _Outcome.outOfTime;
   }
+
+  static bool _anyRelayInRange(
+    Map<UUID, List<int>> relaySamples,
+    Challenge challenge,
+  ) => relaySamples.values.any(
+    (s) =>
+        evaluateWindow(
+          s,
+          thresholdDbm: challenge.rssiThresholdDbm,
+          minSamples: challenge.minSamples,
+        ).$1 ==
+        WindowVerdict.ok,
+  );
 
   Future<void> _submit(
     List<int> token,
@@ -295,6 +359,7 @@ class CheckInController extends ChangeNotifier {
           observedAt: observedAt,
           signatureBase64: signature,
         );
+        _sessionId = challenge.sessionId;
         _set(CheckInStep.done);
         return;
       } on ApiException catch (e) {
@@ -307,7 +372,9 @@ class CheckInController extends ChangeNotifier {
   Future<void> _startScan(void Function(DiscoveredEventArgs) onEvent) async {
     await _discoverSub?.cancel();
     _discoverSub = _central.discovered.listen(onEvent);
-    await _central.startDiscovery(serviceUUIDs: [BleConstants.serviceUuid]);
+    await _central.startDiscovery(
+      serviceUUIDs: [BleConstants.serviceUuid, BleConstants.relayServiceUuid],
+    );
   }
 
   Future<void> _stopScan() async {
@@ -358,6 +425,15 @@ class CheckInController extends ChangeNotifier {
     _central.stopDiscovery().catchError((_) {});
     super.dispose();
   }
+}
+
+enum _Outcome { done, tryRelay, outOfTime }
+
+/// A phone serving a token: the teacher's, or a classmate relaying.
+class _Source {
+  final Peripheral peripheral;
+  final bool isRelay;
+  const _Source(this.peripheral, {required this.isRelay});
 }
 
 class _Value<T> {

@@ -27,13 +27,13 @@ void main() {
 
   test('sub second noise does not change the signed time', () {
     String at(DateTime t) => canonicalClaim(
-          sessionId: 's',
-          nonce: 'n',
-          token: const [1],
-          medianRssi: -60,
-          sampleCount: 5,
-          observedAt: t,
-        );
+      sessionId: 's',
+      nonce: 'n',
+      token: const [1],
+      medianRssi: -60,
+      sampleCount: 5,
+      observedAt: t,
+    );
     final base = DateTime.utc(2026, 10, 15, 12);
     expect(at(base.add(const Duration(milliseconds: 900))), at(base));
     expect(at(base.add(const Duration(seconds: 1))), isNot(at(base)));
@@ -54,10 +54,23 @@ void main() {
       expect(looksLikeToken([2, ...token.sublist(1)]), isFalse);
     });
 
+    test('relay tokens are version 2 and 21 bytes', () {
+      final relay = hexToBytes('0201020304000000f1cafe0001a1b2c3d4e5f60708');
+      expect(relay, hasLength(relayTokenLength));
+      expect(looksLikeToken(relay), isTrue);
+      expect(isRelayToken(relay), isTrue);
+      expect(isRelayToken(token), isFalse);
+      expect(isRelayToken([1, ...relay.sublist(1)]), isFalse);
+      expect(isRelayToken(relay.sublist(1)), isFalse);
+      expect(roomCodeOf(relay), '01020304');
+    });
+
     test('room code is the session alias in capitals', () {
       expect(roomCodeOf(token), '01020304');
-      expect(roomCodeOf(hexToBytes('01deadbeef000000000000000000000000')),
-          'DEADBEEF');
+      expect(
+        roomCodeOf(hexToBytes('01deadbeef000000000000000000000000')),
+        'DEADBEEF',
+      );
     });
   });
 }

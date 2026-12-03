@@ -61,3 +61,38 @@ def test_epoch_for() -> None:
     assert tokens.epoch_for(0, 15) == 0
     assert tokens.epoch_for(14.9, 15) == 0
     assert tokens.epoch_for(15, 15) == 1
+
+
+RELAY_REF = "0a1b2c3d"
+
+
+def test_relay_token_round_trip() -> None:
+    raw = tokens.make_relay_token(SECRET, SESSION, ALIAS, 77, RELAY_REF)
+    assert len(raw) == tokens.RELAY_TOKEN_LENGTH == 21
+    parsed = tokens.parse_token(raw)
+    assert parsed is not None and parsed.is_relay
+    assert (parsed.alias, parsed.epoch, parsed.relay_ref) == (ALIAS, 77, RELAY_REF)
+    assert tokens.tag_is_valid(SECRET, SESSION, parsed)
+
+
+def test_tampered_relay_ref_fails() -> None:
+    raw = bytearray(tokens.make_relay_token(SECRET, SESSION, ALIAS, 77, RELAY_REF))
+    raw[12] ^= 0x01
+    parsed = tokens.parse_token(bytes(raw))
+    assert parsed is not None
+    assert not tokens.tag_is_valid(SECRET, SESSION, parsed)
+
+
+def test_teacher_tag_does_not_validate_as_relay() -> None:
+    teacher = tokens.make_token(SECRET, SESSION, ALIAS, 77)
+    forged = bytes([tokens.RELAY_TOKEN_VERSION]) + teacher[1:9] + bytes.fromhex(RELAY_REF)
+    parsed = tokens.parse_token(forged + teacher[9:])
+    assert parsed is not None
+    assert not tokens.tag_is_valid(SECRET, SESSION, parsed)
+
+
+def test_version_and_length_must_agree() -> None:
+    relay = tokens.make_relay_token(SECRET, SESSION, ALIAS, 77, RELAY_REF)
+    assert tokens.parse_token(bytes([tokens.TOKEN_VERSION]) + relay[1:]) is None
+    teacher = tokens.make_token(SECRET, SESSION, ALIAS, 77)
+    assert tokens.parse_token(bytes([tokens.RELAY_TOKEN_VERSION]) + teacher[1:]) is None

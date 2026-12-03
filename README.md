@@ -65,6 +65,13 @@ How a check in works on the phones:
 3. The student phone measures signal strength for the session's window, signs
    the claim with its device key (ECDSA P-256, stored in the Keychain or
    Keystore backed storage) and sends it. The server checks everything again.
+4. After a direct check in, the student phone can relay for one classmate
+   hop. It fetches a 21 byte v2 relay token from the server and serves it
+   under a separate relay service UUID while the result screen stays open. A
+   phone out of the teacher's range checks in through it. The server accepts
+   that claim only if the relayer is still marked present from a direct check
+   in, and it flags the record "Relay via <name>". A relayed student cannot
+   relay further.
 
 Real check ins need two physical phones with Bluetooth LE. Peripheral mode is
 unreliable on emulators.
@@ -79,7 +86,8 @@ cp .env.example .env            # then fill in real values
 uvicorn app.main:app_from_env --factory --reload
 ```
 
-Apply `backend/migrations/0001_init.sql` to the Supabase project first. API
+Apply the files in `backend/migrations/` to the Supabase project first, in
+order (`0001_init.sql`, then `0002_relay_and_stats.sql`). API
 reference is served at `/docs`.
 
 ## Testing

@@ -40,6 +40,47 @@ Checks after these fixes: ruff clean, ruff format clean, mypy clean,
 `pytest` 99 passed with 1 warning, `flutter analyze` no issues,
 `flutter test` 63 passed.
 
+## Third batch: relay, attendance percentages, Excel (4 December 2026)
+
+This batch is not committed yet.
+
+- **Relay, one hop.** In the range test the farthest phone could not check
+  in. Nothing was wrong: relaying had never been built. A student who checks
+  in directly now serves a server-signed 21 byte relay token (v2:
+  `ver|alias|epoch|relay_ref|tag`) under its own service UUID. A phone out of
+  the teacher's range reads it and checks in as usual. The record stores
+  `relay_hop = 1` and `relayed_by`, and the roster shows "Relay via <name>".
+  A relayed student gets 409 `relay_not_allowed` from the relay token route,
+  so there is never a second hop. If the teacher marks the relayer absent, the
+  relay stops working. Migration: `backend/migrations/0002_relay_and_stats.sql`.
+- **Attendance percentage.** Held means the ended sessions that started after
+  the student joined. A running session does not count. Any present record
+  counts: direct, relayed or manual. Below 75% is red, 75 to 79% is amber.
+  New routes: `GET /v1/classrooms/{id}/students`,
+  `GET /v1/classrooms/{id}/students/{sid}`, `GET /v1/classrooms/{id}/sessions`
+  and `GET /v1/me/attendance`.
+- **Excel.** `GET /v1/sessions/{id}/export.xlsx` and
+  `GET /v1/classrooms/{id}/export.xlsx` build real workbooks with openpyxl.
+  Rows below 75% are filled red. The CSV route still works.
+- **Manual marking.** Every roster row has a Mark menu (present or absent with
+  a reason). A row in a student's history can be corrected too.
+- **UI.** A new theme file, a classroom screen with Students and Sessions tabs,
+  a student profile screen for teachers, a subject screen for students, and
+  the % badge next to every name.
+
+Checks run on 4 December 2026: ruff clean, ruff format clean, mypy clean,
+`pytest` 127 passed with 1 warning, `flutter analyze` no issues,
+`flutter test` 77 passed.
+
+Not tested yet: the relay on real phones. The unit tests use a fake radio. The
+three phone range test (teacher, near student, far student) still needs to be
+run and its results written down.
+
+Risk to know: a relay lets a student who is in the room extend the range for
+a friend just outside it. The limits are one hop, a relayer who must be
+verified directly, the session's signal threshold applied to the relay
+signal, and a flagged, audited record that the teacher can see and correct.
+
 ## Open issues
 
 ### 1. `flutter analyze` failed on the current stable Flutter (fixed)

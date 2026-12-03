@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show SocketException;
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
@@ -77,6 +78,10 @@ String friendlyMessage(String code) {
     case 'session_already_ended':
       return 'This session has already ended.';
     case 'student_not_enrolled':
+      return 'That student is not in this classroom.';
+    case 'relay_not_allowed':
+      return 'That classmate\'s phone can no longer relay. Move nearer the teacher.';
+    case 'student_not_found':
       return 'That student is not in this classroom.';
     case 'invalid_public_key':
       return 'The server rejected this phone\'s key.';
@@ -158,9 +163,9 @@ class ClassLinkApi {
       SessionToken.fromJson(await _get('/v1/sessions/$sessionId/token'));
 
   Future<List<RosterRow>> roster(String sessionId) async =>
-      (await _getList(
-        '/v1/sessions/$sessionId/roster',
-      )).map(RosterRow.fromJson).toList();
+      (await _getList('/v1/sessions/$sessionId/roster'))
+          .map(RosterRow.fromJson)
+          .toList();
 
   Future<AttendanceRecord> correct({
     required String sessionId,
@@ -180,7 +185,46 @@ class ClassLinkApi {
     return utf8.decode(response.bodyBytes);
   }
 
+  /// One session as an Excel workbook, built by the server.
+  Future<Uint8List> exportSessionXlsx(String sessionId) async =>
+      (await _raw('GET', '/v1/sessions/$sessionId/export.xlsx')).bodyBytes;
+
+  /// The whole classroom (summary and register) as an Excel workbook.
+  Future<Uint8List> exportClassroomXlsx(String classroomId) async =>
+      (await _raw('GET', '/v1/classrooms/$classroomId/export.xlsx')).bodyBytes;
+
+  /// Enrolled students with their attendance, lowest percentage first.
+  Future<List<StudentStats>> classroomStudents(String classroomId) async =>
+      (await _getList('/v1/classrooms/$classroomId/students'))
+          .map(StudentStats.fromJson)
+          .toList();
+
+  Future<StudentReport> studentReport(
+    String classroomId,
+    String studentId,
+  ) async => StudentReport.fromJson(
+    await _get('/v1/classrooms/$classroomId/students/$studentId'),
+  );
+
+  /// Ended sessions, newest first.
+  Future<List<PastSession>> pastSessions(String classroomId) async =>
+      (await _getList('/v1/classrooms/$classroomId/sessions'))
+          .map(PastSession.fromJson)
+          .toList();
+
   // Student.
+
+  /// The signed in student's attendance in each of their classrooms.
+  Future<List<ClassroomAttendance>> myAttendance() async =>
+      (await _getList('/v1/me/attendance'))
+          .map(ClassroomAttendance.fromJson)
+          .toList();
+
+  /// The relay token this phone should serve now, after a direct check in.
+  Future<SessionToken> relayToken(String sessionId) async =>
+      SessionToken.fromJson(
+        await _get('/v1/attendance/sessions/$sessionId/relay-token'),
+      );
 
   Future<Challenge> challenge(String tokenHex) async => Challenge.fromJson(
     await _send('POST', '/v1/attendance/challenge', {'token_hex': tokenHex}),

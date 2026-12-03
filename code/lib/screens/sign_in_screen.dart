@@ -32,7 +32,9 @@ class _SignInScreenState extends State<SignInScreen> {
     final auth = AppScope.of(context).auth;
     final email = _email.text.trim();
     if (!email.contains('@') || _password.text.length < 6) {
-      setState(() => _error = 'Enter your email and a password of 6+ characters.');
+      setState(
+        () => _error = 'Enter your email and a password of 6+ characters.',
+      );
       return;
     }
     setState(() {
@@ -81,22 +83,31 @@ class _SignInScreenState extends State<SignInScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(Icons.bluetooth_searching,
-                      size: 56, color: theme.colorScheme.primary),
+                  Icon(
+                    Icons.bluetooth_searching,
+                    size: 56,
+                    color: theme.colorScheme.primary,
+                  ),
                   const SizedBox(height: 12),
-                  Text('ClassLink',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineMedium),
-                  Text('Attendance by Bluetooth, checked by the server',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodyMedium),
+                  Text(
+                    'ClassLink',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.headlineMedium,
+                  ),
+                  Text(
+                    'Attendance by Bluetooth, checked by the server',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium,
+                  ),
                   const SizedBox(height: 32),
                   if (services.config.hasSupabase) ...[
                     TextField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(labelText: 'College email'),
+                      decoration: const InputDecoration(
+                        labelText: 'College email',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -111,21 +122,25 @@ class _SignInScreenState extends State<SignInScreen> {
                       onPressed: _busy ? null : _submit,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text(_busy
-                            ? 'Please wait…'
-                            : (_creating ? 'Create account' : 'Sign in')),
+                        child: Text(
+                          _busy
+                              ? 'Please wait…'
+                              : (_creating ? 'Create account' : 'Sign in'),
+                        ),
                       ),
                     ),
                     TextButton(
                       onPressed: _busy
                           ? null
                           : () => setState(() {
-                                _creating = !_creating;
-                                _error = null;
-                              }),
-                      child: Text(_creating
-                          ? 'I already have an account'
-                          : 'New here? Create an account'),
+                              _creating = !_creating;
+                              _error = null;
+                            }),
+                      child: Text(
+                        _creating
+                            ? 'I already have an account'
+                            : 'New here? Create an account',
+                      ),
                     ),
                   ] else ...[
                     Text(
@@ -137,7 +152,9 @@ class _SignInScreenState extends State<SignInScreen> {
                     TextField(
                       controller: _devToken,
                       maxLines: 3,
-                      decoration: const InputDecoration(labelText: 'Bearer token'),
+                      decoration: const InputDecoration(
+                        labelText: 'Bearer token',
+                      ),
                     ),
                     const SizedBox(height: 12),
                     FilledButton(
@@ -154,9 +171,11 @@ class _SignInScreenState extends State<SignInScreen> {
                     Text(_info!),
                   ],
                   const SizedBox(height: 24),
-                  Text('Server: ${services.config.apiBaseUrl}',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall),
+                  Text(
+                    'Server: ${services.config.apiBaseUrl}',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
                 ],
               ),
             ),

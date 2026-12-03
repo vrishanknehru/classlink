@@ -13,6 +13,7 @@ services:
     volumes:
       - ./backend/dev/supabase_stub.sql:/docker-entrypoint-initdb.d/01_supabase_stub.sql:ro
       - ./backend/migrations/0001_init.sql:/docker-entrypoint-initdb.d/02_init.sql:ro
+      - ./backend/migrations/0002_relay_and_stats.sql:/docker-entrypoint-initdb.d/03_relay_and_stats.sql:ro
       - dbdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d classlink"]

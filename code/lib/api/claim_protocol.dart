@@ -39,10 +39,14 @@ String canonicalClaim({
   ].join('\n');
 }
 
-/// Size of the rotating session token (backend/app/tokens.py):
-/// version (1) | session alias (4) | epoch (4) | HMAC tag (8).
+/// Rotating session tokens (backend/app/tokens.py).
+///
+/// Teacher (v1, 17 bytes): version | session alias (4) | epoch (4) | tag (8).
+/// Relay   (v2, 21 bytes): version | alias (4) | epoch (4) | relay ref (4) | tag (8).
 const int tokenLength = 17;
 const int tokenVersion = 1;
+const int relayTokenLength = 21;
+const int relayTokenVersion = 2;
 
 /// Parse lower or upper case hex into bytes. Throws [FormatException].
 List<int> hexToBytes(String hex) {
@@ -57,7 +61,12 @@ List<int> hexToBytes(String hex) {
 /// True when [bytes] has the shape of a session token. Only the server can
 /// tell whether it is genuine and fresh.
 bool looksLikeToken(List<int> bytes) =>
-    bytes.length == tokenLength && bytes.first == tokenVersion;
+    (bytes.length == tokenLength && bytes.first == tokenVersion) ||
+    isRelayToken(bytes);
+
+/// True when [bytes] has the shape of a relay token served by a classmate.
+bool isRelayToken(List<int> bytes) =>
+    bytes.length == relayTokenLength && bytes.first == relayTokenVersion;
 
 /// The 8 character room code both phones show: the token's session alias.
 /// Students can compare it with the teacher's screen before checking in.

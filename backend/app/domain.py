@@ -40,6 +40,7 @@ class Reason(StrEnum):
     RSSI_BELOW_THRESHOLD = "rssi_below_threshold"
     BAD_SIGNATURE = "bad_signature"
     DUPLICATE = "duplicate"
+    RELAY_NOT_ALLOWED = "relay_not_allowed"
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +110,26 @@ class Attendance:
     created_at: datetime
     corrected_by: UUID | None
     correction_reason: str | None
+    relay_hop: int = 0
+    relayed_by: UUID | None = None
+    relay_ref: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AttendanceStats:
+    """How many ended sessions a student could attend and how many they did.
+
+    Policy: the denominator counts the classroom's ended sessions that started
+    on or after the student joined. Running sessions do not count yet. Any
+    present record counts, whether direct, relayed or a manual correction.
+    """
+
+    held: int
+    attended: int
+
+    @property
+    def percent(self) -> float | None:
+        return round(100 * self.attended / self.held, 1) if self.held else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -120,3 +141,39 @@ class RosterRow:
     source: AttendanceSource | None
     median_rssi: int | None
     recorded_at: datetime | None
+    relay_hop: int = 0
+    relayed_by_name: str | None = None
+    correction_reason: str | None = None
+    stats: AttendanceStats = AttendanceStats(0, 0)
+
+
+@dataclass(frozen=True, slots=True)
+class StudentStats:
+    student_id: UUID
+    full_name: str
+    roll_number: str | None
+    stats: AttendanceStats
+
+
+@dataclass(frozen=True, slots=True)
+class HistoryRow:
+    """One ended session from a single student's point of view."""
+
+    session_id: UUID
+    started_at: datetime
+    ended_at: datetime | None
+    status: AttendanceStatus
+    source: AttendanceSource | None
+    median_rssi: int | None
+    relay_hop: int
+    relayed_by_name: str | None
+    correction_reason: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class PastSession:
+    id: UUID
+    started_at: datetime
+    ended_at: datetime | None
+    present: int
+    enrolled: int

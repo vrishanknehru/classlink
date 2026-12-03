@@ -63,7 +63,9 @@ void main() {
     );
     await expectLater(
       api.startSession('x'),
-      throwsA(isA<ApiException>().having((e) => e.code, 'code', 'teacher_only')),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'teacher_only'),
+      ),
     );
   });
 
@@ -118,19 +120,35 @@ void main() {
     final api = _api((_) async => throw http.ClientException('offline'));
     await expectLater(
       api.me(),
-      throwsA(isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', true)),
+      throwsA(
+        isA<ApiException>().having((e) => e.isNetwork, 'isNetwork', true),
+      ),
     );
   });
 
   test('every rejection reason has its own message', () {
     const reasons = [
-      'invalid_token', 'token_expired', 'session_not_active', 'not_enrolled',
-      'no_device_bound', 'challenge_unknown', 'challenge_expired',
-      'nonce_reused', 'token_mismatch', 'claim_stale', 'too_few_samples',
-      'rssi_below_threshold', 'bad_signature', 'duplicate',
+      'invalid_token',
+      'token_expired',
+      'session_not_active',
+      'not_enrolled',
+      'no_device_bound',
+      'challenge_unknown',
+      'challenge_expired',
+      'nonce_reused',
+      'token_mismatch',
+      'claim_stale',
+      'too_few_samples',
+      'rssi_below_threshold',
+      'bad_signature',
+      'duplicate',
     ];
     for (final r in reasons) {
-      expect(friendlyMessage(r), isNot(contains('Something went wrong')), reason: r);
+      expect(
+        friendlyMessage(r),
+        isNot(contains('Something went wrong')),
+        reason: r,
+      );
     }
   });
   test('activeSession asks for the classroom\'s running session', () async {
@@ -160,7 +178,8 @@ void main() {
 
   test('no active session has its own message', () async {
     final api = _api(
-      (_) async => http.Response(jsonEncode({'detail': 'no_active_session'}), 404),
+      (_) async =>
+          http.Response(jsonEncode({'detail': 'no_active_session'}), 404),
     );
     await expectLater(
       api.activeSession('c1'),

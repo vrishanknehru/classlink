@@ -7,7 +7,18 @@ from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from app.domain import AttendanceSource, AttendanceStatus, Reason, Role
+from app.domain import (
+    Attendance,
+    AttendanceSource,
+    AttendanceStats,
+    AttendanceStatus,
+    HistoryRow,
+    PastSession,
+    Reason,
+    Role,
+    RosterRow,
+    StudentStats,
+)
 
 
 class ProfileIn(BaseModel):
@@ -103,6 +114,9 @@ class AttendanceOut(BaseModel):
     source: AttendanceSource
     median_rssi: int | None
     recorded_at: AwareDatetime
+    relay_hop: int = 0
+    relayed_by_name: str | None = None
+    correction_reason: str | None = None
 
 
 class ClaimOut(BaseModel):
@@ -116,7 +130,16 @@ class RejectionDetail(BaseModel):
     reason: Reason
 
 
-class RosterRowOut(BaseModel):
+class StatsFields(BaseModel):
+    """Ended sessions held since the student joined, how many they attended, and the
+    percentage (null until a session has been held)."""
+
+    held: int
+    attended: int
+    pct: float | None
+
+
+class RosterRowOut(StatsFields):
     student_id: UUID
     full_name: str
     roll_number: str | None
@@ -124,9 +147,116 @@ class RosterRowOut(BaseModel):
     source: AttendanceSource | None
     median_rssi: int | None
     recorded_at: AwareDatetime | None
+    relay_hop: int
+    relayed_by_name: str | None
+    correction_reason: str | None
+
+
+class StudentStatsOut(StatsFields):
+    student_id: UUID
+    full_name: str
+    roll_number: str | None
+
+
+class HistoryRowOut(BaseModel):
+    session_id: UUID
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None
+    status: AttendanceStatus
+    source: AttendanceSource | None
+    median_rssi: int | None
+    relay_hop: int
+    relayed_by_name: str | None
+    correction_reason: str | None
+
+
+class StudentReportOut(BaseModel):
+    student: StudentStatsOut
+    history: list[HistoryRowOut]
+
+
+class PastSessionOut(BaseModel):
+    id: UUID
+    started_at: AwareDatetime
+    ended_at: AwareDatetime | None
+    present: int
+    enrolled: int
+
+
+class MyClassroomAttendanceOut(StatsFields):
+    classroom_id: UUID
+    classroom_name: str
+    history: list[HistoryRowOut]
 
 
 class CorrectionIn(BaseModel):
     student_id: UUID
     status: AttendanceStatus
     reason: str = Field(min_length=5, max_length=500)
+
+
+# --- converters from domain objects -------------------------------------------
+
+
+def _stats(s: AttendanceStats) -> dict[str, object]:
+    return {"held": s.held, "attended": s.attended, "pct": s.percent}
+
+
+def attendance_out(a: Attendance, relayed_by_name: str | None = None) -> AttendanceOut:
+    return AttendanceOut(
+        session_id=a.session_id,
+        student_id=a.student_id,
+        status=a.status,
+        source=a.source,
+        median_rssi=a.median_rssi,
+        recorded_at=a.created_at,
+        relay_hop=a.relay_hop,
+        relayed_by_name=relayed_by_name,
+        correction_reason=a.correction_reason,
+    )
+
+
+def roster_row_out(r: RosterRow) -> RosterRowOut:
+    return RosterRowOut(
+        student_id=r.student_id,
+        full_name=r.full_name,
+        roll_number=r.roll_number,
+        status=r.status,
+        source=r.source,
+        median_rssi=r.median_rssi,
+        recorded_at=r.recorded_at,
+        relay_hop=r.relay_hop,
+        relayed_by_name=r.relayed_by_name,
+        correction_reason=r.correction_reason,
+        **_stats(r.stats),
+    )
+
+
+def student_stats_out(s: StudentStats) -> StudentStatsOut:
+    return StudentStatsOut(
+        student_id=s.student_id,
+        full_name=s.full_name,
+        roll_number=s.roll_number,
+        **_stats(s.stats),
+    )
+
+
+def history_row_out(h: HistoryRow) -> HistoryRowOut:
+    return HistoryRowOut(
+        session_id=h.session_id,
+        started_at=h.started_at,
+        ended_at=h.ended_at,
+        status=h.status,
+        source=h.source,
+        median_rssi=h.median_rssi,
+        relay_hop=h.relay_hop,
+        relayed_by_name=h.relayed_by_name,
+        correction_reason=h.correction_reason,
+    )
+
+
+def past_session_out(p: PastSession) -> PastSessionOut:
+    return PastSessionOut(
+        id=p.id, started_at=p.started_at, ended_at=p.ended_at, present=p.present,
+        enrolled=p.enrolled,
+    )  # fmt: skip

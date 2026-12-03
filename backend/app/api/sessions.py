@@ -21,8 +21,11 @@ from app.schemas import (
     SessionIn,
     SessionOut,
     TokenOut,
+    attendance_out,
+    roster_row_out,
 )
 from app.security import get_db, get_now, get_settings, require_teacher
+from app.xlsx import safe_cell
 
 router = APIRouter(prefix="/v1/sessions", tags=["sessions"])
 classroom_router = APIRouter(prefix="/v1/classrooms", tags=["sessions"])
@@ -119,18 +122,7 @@ def current_token(
 @router.get("/{session_id}/roster", response_model=list[RosterRowOut])
 def roster(session_id: UUID, teacher: Teacher, db: Db) -> list[RosterRowOut]:
     session = owned_session(session_id, teacher, db)
-    return [
-        RosterRowOut(
-            student_id=r.student_id,
-            full_name=r.full_name,
-            roll_number=r.roll_number,
-            status=r.status,
-            source=r.source,
-            median_rssi=r.median_rssi,
-            recorded_at=r.recorded_at,
-        )
-        for r in db.roster(session)
-    ]
+    return [roster_row_out(r) for r in db.roster(session)]
 
 
 @router.post("/{session_id}/corrections", response_model=AttendanceOut)
@@ -142,19 +134,8 @@ def correct(session_id: UUID, body: CorrectionIn, teacher: Teacher, db: Db) -> A
     record = db.correct_attendance(
         session.id, body.student_id, body.status, body.reason.strip(), teacher.id
     )
-    return AttendanceOut(
-        session_id=record.session_id,
-        student_id=record.student_id,
-        status=record.status,
-        source=record.source,
-        median_rssi=record.median_rssi,
-        recorded_at=record.created_at,
-    )
-
-
-def _safe_cell(value: str) -> str:
-    """Stop spreadsheet formula injection from names typed by students."""
-    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+    name = db.profile_name(record.relayed_by) if record.relayed_by else None
+    return attendance_out(record, name)
 
 
 @router.get("/{session_id}/export.csv")
@@ -179,10 +160,10 @@ def export_csv(session_id: UUID, teacher: Teacher, db: Db) -> Response:
     for r in db.roster(session):
         writer.writerow(
             [
-                _safe_cell(classroom.name),
+                safe_cell(classroom.name),
                 session.started_at.isoformat(),
-                _safe_cell(r.full_name),
-                _safe_cell(r.roll_number or ""),
+                safe_cell(r.full_name),
+                safe_cell(r.roll_number or ""),
                 (r.status or AttendanceStatus.ABSENT).value,
                 r.source.value if r.source else "no_record",
                 r.median_rssi if r.median_rssi is not None else "",

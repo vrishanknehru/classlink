@@ -9,11 +9,20 @@ import 'package:bluetooth_low_energy/bluetooth_low_energy.dart';
 /// legacy advertisement next to a 128 bit service UUID, and iOS will not put
 /// manufacturer data in an advertisement at all, so the student phone
 /// connects briefly and reads it. This works the same on Android and iOS.
+///
+/// A student who checked in directly can relay for classmates further back:
+/// their phone advertises [relayServiceUuid] and serves a server signed relay
+/// token from the same characteristic. The separate UUID lets a scanning
+/// phone tell a teacher from a relay without connecting.
 class BleConstants {
   BleConstants._();
 
   static final UUID serviceUuid = UUID.fromString(
     '7a1e9b30-2f44-4c7a-9d0e-1f8a6b2c3d4e',
+  );
+
+  static final UUID relayServiceUuid = UUID.fromString(
+    '7a1e9b31-2f44-4c7a-9d0e-1f8a6b2c3d4e',
   );
 
   static final UUID tokenCharacteristicUuid = UUID.fromString(

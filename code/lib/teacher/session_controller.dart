@@ -1,9 +1,7 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:path_provider/path_provider.dart';
 
 import '../api/api_client.dart';
 import '../api/claim_protocol.dart';
@@ -23,9 +21,25 @@ class TeacherSessionController extends ChangeNotifier {
     required this.api,
     required this.classroom,
     TokenBroadcaster? broadcaster,
-  }) : broadcaster = broadcaster ?? TeacherBroadcaster() {
+  }) : broadcaster = broadcaster ?? TeacherBroadcaster(),
+       isReview = false {
     this.broadcaster.addListener(notifyListeners);
   }
+
+  /// Open an ended session to read its roster and correct marks. The radio
+  /// is never used.
+  TeacherSessionController.review({
+    required this.api,
+    required this.classroom,
+    required PastSession past,
+  }) : broadcaster = _SilentBroadcaster(),
+       isReview = true,
+       _sessionId = past.id,
+       _startedAt = past.startedAt,
+       _phase = SessionPhase.ended;
+
+  /// True when this controller only reviews an ended session.
+  final bool isReview;
 
   SessionPhase _phase = SessionPhase.starting;
   SessionPhase get phase => _phase;
@@ -34,6 +48,10 @@ class TeacherSessionController extends ChangeNotifier {
   SessionInfo? get session => _session;
 
   String? _sessionId;
+  DateTime? _startedAt;
+
+  /// When the session started, from the server.
+  DateTime? get startedAt => _session?.startedAt ?? _startedAt;
 
   String? _error;
   String? get error => _error;
@@ -59,6 +77,7 @@ class TeacherSessionController extends ChangeNotifier {
   /// Start a new session, or resume the one already running for this
   /// classroom, whichever phone started it.
   Future<void> begin() async {
+    if (isReview) return refreshRoster();
     _phase = SessionPhase.starting;
     _error = null;
     _notify();
@@ -109,7 +128,10 @@ class TeacherSessionController extends ChangeNotifier {
       // Fetch a few times per period so a late or early phone clock never
       // leaves an expired token on air.
       final every = Duration(
-        milliseconds: math.max(2000, math.min(20000, token.periodSeconds * 333)),
+        milliseconds: math.max(
+          2000,
+          math.min(20000, token.periodSeconds * 333),
+        ),
       );
       _tokenTimer = Timer(every, _refreshToken);
     } on ApiException catch (e) {
@@ -161,6 +183,7 @@ class TeacherSessionController extends ChangeNotifier {
   Future<void> end() async {
     final id = _sessionId;
     if (id == null) return;
+    if (isReview) return;
     _phase = SessionPhase.ending;
     _notify();
     try {
@@ -185,16 +208,8 @@ class TeacherSessionController extends ChangeNotifier {
     _notify();
   }
 
-  /// Download the server's CSV and save it in a temporary file to share.
-  Future<File> exportCsv() async {
-    final id = _sessionId!;
-    final csv = await api.exportCsv(id);
-    final dir = await getTemporaryDirectory();
-    final safeName = classroom.name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
-    final stamp = DateTime.now().toIso8601String().substring(0, 10);
-    final file = File('${dir.path}/attendance_${safeName}_$stamp.csv');
-    return file.writeAsString(csv);
-  }
+  /// The session's Excel workbook, built by the server from stored records.
+  Future<Uint8List> exportXlsx() => api.exportSessionXlsx(_sessionId!);
 
   void _failWith(String message) {
     _tokenTimer?.cancel();
@@ -224,4 +239,20 @@ class TeacherSessionController extends ChangeNotifier {
 class _SessionError implements Exception {
   final String message;
   const _SessionError(this.message);
+}
+
+/// Stands in for the radio when reviewing a past session.
+class _SilentBroadcaster extends TokenBroadcaster {
+  @override
+  BroadcastState get state => BroadcastState.idle;
+  @override
+  String? get errorMessage => null;
+  @override
+  int get readsServed => 0;
+  @override
+  void updateToken(List<int> token) {}
+  @override
+  Future<void> start() async {}
+  @override
+  Future<void> stop() async {}
 }

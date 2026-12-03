@@ -51,10 +51,10 @@ class DeviceKey {
   }
 
   /// Lower case hex of the private scalar, 64 characters. Storage only.
-  String get privateHex =>
-      bigIntToBytes(_private.d!, length: 32)
-          .map((b) => b.toRadixString(16).padLeft(2, '0'))
-          .join();
+  String get privateHex => bigIntToBytes(
+    _private.d!,
+    length: 32,
+  ).map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
   /// Base64 SubjectPublicKeyInfo DER, the format the server accepts.
   String get publicKeyBase64 =>
@@ -67,9 +67,9 @@ class DeviceKey {
   String signBase64(String message) {
     final signer = ECDSASigner(SHA256Digest(), HMac(SHA256Digest(), 64))
       ..init(true, PrivateKeyParameter<ECPrivateKey>(_private));
-    final signature =
-        signer.generateSignature(Uint8List.fromList(utf8.encode(message)))
-            as ECSignature;
+    final signature = signer.generateSignature(
+      Uint8List.fromList(utf8.encode(message)),
+    ) as ECSignature;
     return base64.encode(ecdsaSignatureToDer(signature.r, signature.s));
   }
 

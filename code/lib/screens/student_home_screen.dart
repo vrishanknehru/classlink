@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../api/models.dart';
 import '../app_services.dart';
 import 'student_checkin_screen.dart';
+import 'student_classroom_screen.dart';
 import 'widgets.dart';
 
 class StudentHomeScreen extends StatefulWidget {
@@ -15,18 +16,18 @@ class StudentHomeScreen extends StatefulWidget {
 }
 
 class _StudentHomeScreenState extends State<StudentHomeScreen> {
-  Future<List<Classroom>>? _rooms;
+  Future<List<ClassroomAttendance>>? _rooms;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _rooms ??= AppScope.of(context).api.classrooms();
+    _rooms ??= AppScope.of(context).api.myAttendance();
   }
 
   Future<void> _reload() async {
-    final next = AppScope.of(context).api.classrooms();
+    final next = AppScope.of(context).api.myAttendance();
     setState(() => _rooms = next);
-    await next.catchError((_) => <Classroom>[]);
+    await next.catchError((_) => <ClassroomAttendance>[]);
   }
 
   Future<void> _join() async {
@@ -73,22 +74,18 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
             Text(widget.profile.fullName, style: theme.textTheme.titleLarge),
             if (widget.profile.rollNumber != null)
               Text('Roll ${widget.profile.rollNumber}'),
-            const SizedBox(height: 24),
-            SizedBox(
-              height: 140,
-              child: FilledButton(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const StudentCheckInScreen()),
-                ),
-                child: const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.how_to_reg, size: 48),
-                    SizedBox(height: 8),
-                    Text('Check in to class', style: TextStyle(fontSize: 20)),
-                  ],
-                ),
-              ),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              icon: const Icon(Icons.how_to_reg),
+              label: const Text('Check in to class'),
+              onPressed: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const StudentCheckInScreen(),
+                  ),
+                );
+                if (mounted) await _reload();
+              },
             ),
             const SizedBox(height: 24),
             Row(
@@ -102,7 +99,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 ),
               ],
             ),
-            FutureBuilder<List<Classroom>>(
+            FutureBuilder<List<ClassroomAttendance>>(
               future: _rooms,
               builder: (context, snap) {
                 if (snap.connectionState != ConnectionState.done) {
@@ -125,16 +122,37 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                     ),
                   );
                 }
-                return Column(
-                  children: [
-                    for (final room in rooms)
-                      Card(
-                        child: ListTile(
-                          leading: const Icon(Icons.meeting_room_outlined),
-                          title: Text(room.name),
+                return Card(
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final (i, room) in rooms.indexed) ...[
+                        if (i > 0) const Divider(height: 1),
+                        ListTile(
+                          title: Text(
+                            room.classroomName,
+                            style: nameStyle(context, room.stats.pct),
+                          ),
+                          subtitle: Text(
+                            room.stats.held == 0
+                                ? 'No classes held yet'
+                                : '${room.stats.attended} of '
+                                      '${room.stats.held} classes',
+                          ),
+                          trailing: AttendanceBadge(room.stats.pct),
+                          onTap: () async {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    StudentClassroomScreen(attendance: room),
+                              ),
+                            );
+                            if (mounted) await _reload();
+                          },
                         ),
-                      ),
-                  ],
+                      ],
+                    ],
+                  ),
                 );
               },
             ),
@@ -168,7 +186,9 @@ class _JoinDialogState extends State<_JoinDialog> {
       controller: _controller,
       autofocus: true,
       textCapitalization: TextCapitalization.characters,
-      decoration: const InputDecoration(labelText: 'Join code from your teacher'),
+      decoration: const InputDecoration(
+        labelText: 'Join code from your teacher',
+      ),
       onSubmitted: (v) => Navigator.of(context).pop(v),
     ),
     actions: [
