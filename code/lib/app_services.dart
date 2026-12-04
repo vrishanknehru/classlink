@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import 'api/api_client.dart';
+import 'attendance/relay_controller.dart';
 import 'auth/auth_service.dart';
 import 'config.dart';
 import 'crypto/device_key.dart';
@@ -52,6 +53,24 @@ class AppServices {
     await keys.markBoundFor(userId, key);
   }
 
+  /// The relay this phone runs after a direct check in. Held here rather
+  /// than in a screen so it outlives navigation and sign out.
+  final ValueNotifier<RelayController?> relay = ValueNotifier(null);
+
+  /// Start relaying for [sessionId], unless this phone already is.
+  RelayController startRelay(String sessionId) {
+    final current = relay.value;
+    if (current != null && current.sessionId == sessionId) {
+      if (!current.isActive) current.start();
+      return current;
+    }
+    current?.dispose();
+    final next = RelayController(api: api, sessionId: sessionId)..start();
+    relay.value = next;
+    return next;
+  }
+
+  // Signing out leaves the relay running until the session ends.
   Future<void> signOut() async {
     final userId = auth.session?.userId;
     if (userId != null) await keys.forgetBindingFor(userId);

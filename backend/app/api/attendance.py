@@ -19,7 +19,7 @@ from app.schemas import (
     ClaimIn,
     ClaimOut,
     RejectionDetail,
-    TokenOut,
+    RelayTokenOut,
     attendance_out,
 )
 from app.security import get_db, get_now, get_settings, require_student
@@ -174,33 +174,56 @@ def submit_claim(body: ClaimIn, student: Student, db: Db, cfg: Cfg, now: Now) ->
     return ClaimOut(duplicate_retry=not created, attendance=_attendance_out(db, record))
 
 
-@router.get("/sessions/{session_id}/relay-token", response_model=TokenOut)
-def relay_token(session_id: UUID, student: Student, db: Db, cfg: Cfg, now: Now) -> TokenOut:
-    """The relay token for this student's phone to serve right now. Fetch again each period.
-
-    Only a student who checked in directly from the teacher's phone, and is still
-    marked present, gets one. A relayed student cannot relay further.
-    """
+def _relay_token(
+    db: Database, cfg: Settings, now: datetime, session_id: UUID, student_id: UUID
+) -> RelayTokenOut:
+    """The relay token `student_id` should serve now, or 404/409 when they may not relay."""
     session = db.get_session(session_id)
-    if session is None or not db.is_enrolled(session.classroom_id, student.id):
+    if session is None or not db.is_enrolled(session.classroom_id, student_id):
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="session_not_found")
     if not session.active:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="session_not_active")
-    record = db.attendance_for(session.id, student.id)
+    record = db.attendance_for(session.id, student_id)
     if (
         record is None
         or record.relay_ref is None
         or db.relay_source(session.id, record.relay_ref) is None
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, detail="relay_not_allowed")
+    secret = cfg.token_hmac_secret.encode()
     period = cfg.token_period_seconds
     epoch = tokens.epoch_for(now.timestamp(), period)
-    raw = tokens.make_relay_token(
-        cfg.token_hmac_secret.encode(), session.id, session.alias, epoch, record.relay_ref
-    )
-    return TokenOut(
+    raw = tokens.make_relay_token(secret, session.id, session.alias, epoch, record.relay_ref)
+    return RelayTokenOut(
         token_hex=raw.hex(),
         epoch=epoch,
         period_seconds=period,
         expires_at=datetime.fromtimestamp((epoch + 1) * period, tz=UTC),
+        relay_grant=tokens.make_relay_grant(secret, session.id, student_id),
     )
+
+
+@router.get("/sessions/{session_id}/relay-token", response_model=RelayTokenOut)
+def relay_token(session_id: UUID, student: Student, db: Db, cfg: Cfg, now: Now) -> RelayTokenOut:
+    """The relay token for this student's phone to serve right now. Fetch again each period.
+
+    Only a student who checked in directly from the teacher's phone, and is still
+    marked present, gets one. A relayed student cannot relay further. Every student
+    who checked in directly relays; the app gives no way to opt out.
+    """
+    return _relay_token(db, cfg, now, session_id, student.id)
+
+
+@router.get("/relay/{grant}", response_model=RelayTokenOut)
+def relay_token_by_grant(grant: str, db: Db, cfg: Cfg, now: Now) -> RelayTokenOut:
+    """The same relay token, fetched with the grant instead of a sign in.
+
+    The phone keeps relaying until the session ends even if the student signs out.
+    The grant only ever yields this one student's relay token for this session, and
+    the same checks apply on every call.
+    """
+    parsed = tokens.parse_relay_grant(cfg.token_hmac_secret.encode(), grant)
+    if parsed is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="session_not_found")
+    session_id, student_id = parsed
+    return _relay_token(db, cfg, now, session_id, student_id)

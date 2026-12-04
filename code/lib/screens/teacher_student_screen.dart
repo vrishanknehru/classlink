@@ -36,7 +36,9 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
 
   Future<void> _reload() async {
     final next = _fetch();
-    setState(() => _report = next);
+    setState(() {
+      _report = next;
+    });
     await next.catchError((_) => _empty);
   }
 
@@ -110,7 +112,7 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
                 const SizedBox(height: 12),
                 Card(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    padding: const EdgeInsets.fromLTRB(16, 28, 16, 20),
                     child: StatRow(s.stats),
                   ),
                 ),
@@ -118,11 +120,18 @@ class _TeacherStudentScreenState extends State<TeacherStudentScreen> {
                   const SizedBox(height: 8),
                   Text(note, style: nameStyle(context, s.stats.pct)),
                 ],
-                const SizedBox(height: 20),
-                Text('Sessions', style: theme.textTheme.titleMedium),
-                Text(
-                  'Tap a session to change the mark.',
-                  style: theme.textTheme.bodySmall,
+                SectionLabel(
+                  'Sessions',
+                  padding: const EdgeInsets.fromLTRB(4, 24, 4, 2),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                  child: Text(
+                    'Tap a session to change the mark.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (report.history.isEmpty)
@@ -159,7 +168,7 @@ class HistoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bands = Theme.of(context).colorScheme;
+    final scheme = Theme.of(context).colorScheme;
     final via = markedVia(
       status: row.status,
       source: row.source,
@@ -171,7 +180,7 @@ class HistoryTile extends StatelessWidget {
       onTap: onTap,
       leading: Icon(
         row.isPresent ? Icons.check_circle : Icons.cancel_outlined,
-        color: row.isPresent ? Colors.green : bands.error,
+        color: row.isPresent ? scheme.onSurface : scheme.outline,
         semanticLabel: row.isPresent ? 'Present' : 'Absent',
       ),
       title: Text(formatWhen(context, row.startedAt)),

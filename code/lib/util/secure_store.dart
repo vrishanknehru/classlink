@@ -9,7 +9,12 @@ abstract class SecureStore {
 }
 
 class PlatformSecureStore implements SecureStore {
-  final FlutterSecureStorage _storage = const FlutterSecureStorage();
+  // On macOS the data protection keychain needs a signed team entitlement,
+  // which local debug builds lack, so use the login keychain there. Android
+  // and iOS are unaffected by this option.
+  final FlutterSecureStorage _storage = const FlutterSecureStorage(
+    mOptions: MacOsOptions(useDataProtectionKeyChain: false),
+  );
 
   @override
   Future<String?> read(String key) => _storage.read(key: key);

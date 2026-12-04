@@ -17,7 +17,6 @@ void main() {
     await tester.pumpWidget(ClassLinkApp(services: services));
     expect(find.text('ClassLink'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);
-    expect(find.text('Server: https://api.test'), findsOneWidget);
   });
 
   testWidgets('builds without Supabase show the developer sign in', (

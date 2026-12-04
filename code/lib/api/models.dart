@@ -90,11 +90,16 @@ class SessionToken {
   final int periodSeconds;
   final DateTime expiresAt;
 
+  /// Relay tokens only: lets the phone keep fetching its relay token without
+  /// a sign in, until the session ends.
+  final String? relayGrant;
+
   const SessionToken({
     required this.tokenHex,
     required this.epoch,
     required this.periodSeconds,
     required this.expiresAt,
+    this.relayGrant,
   });
 
   factory SessionToken.fromJson(Map<String, dynamic> j) => SessionToken(
@@ -102,6 +107,7 @@ class SessionToken {
     epoch: j['epoch'] as int,
     periodSeconds: j['period_seconds'] as int,
     expiresAt: _time(j['expires_at'])!,
+    relayGrant: j['relay_grant'] as String?,
   );
 }
 

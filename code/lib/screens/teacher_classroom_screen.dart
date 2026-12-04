@@ -7,6 +7,7 @@ import '../app_services.dart';
 import '../util/attendance_band.dart';
 import 'teacher_session_screen.dart';
 import 'teacher_student_screen.dart';
+import 'brand.dart';
 import 'widgets.dart';
 
 /// One classroom: start attendance, students by attendance, past sessions.
@@ -78,7 +79,7 @@ class _TeacherClassroomScreenState extends State<TeacherClassroomScreen> {
               icon: _exporting
                   ? const SizedBox.square(
                       dimension: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: ClassLinkMark(animate: true),
                     )
                   : const Icon(Icons.file_download_outlined),
               onPressed: _exporting ? null : _export,
@@ -103,22 +104,35 @@ class _TeacherClassroomScreenState extends State<TeacherClassroomScreen> {
         ),
         body: Column(
           children: [
-            ListTile(
-              title: Text('Join code', style: theme.textTheme.bodySmall),
-              subtitle: Text(
-                room.joinCode,
-                style: theme.textTheme.titleMedium?.copyWith(letterSpacing: 2),
-              ),
-              trailing: IconButton(
-                tooltip: 'Copy join code',
-                icon: const Icon(Icons.copy),
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: room.joinCode));
-                  showSnack(context, 'Join code copied');
-                },
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Card(
+                child: ListTile(
+                  title: Text(
+                    'JOIN CODE',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      letterSpacing: 1.4,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  subtitle: Text(
+                    room.joinCode,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      letterSpacing: 4,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'Copy join code',
+                    icon: const Icon(Icons.copy_outlined, size: 20),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: room.joinCode));
+                      showSnack(context, 'Join code copied');
+                    },
+                  ),
+                ),
               ),
             ),
-            const Divider(height: 1),
             Expanded(
               child: TabBarView(children: [_studentsTab(), _sessionsTab()]),
             ),

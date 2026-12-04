@@ -226,6 +226,20 @@ class ClassLinkApi {
         await _get('/v1/attendance/sessions/$sessionId/relay-token'),
       );
 
+  /// The same relay token, fetched with the grant from [relayToken] and no
+  /// sign in, so relaying carries on after the student signs out.
+  Future<SessionToken> relayTokenByGrant(String grant) async =>
+      SessionToken.fromJson(
+        _decodeObject(
+          await _raw(
+            'GET',
+            '/v1/attendance/relay/${Uri.encodeComponent(grant)}',
+            null,
+            false,
+          ),
+        ),
+      );
+
   Future<Challenge> challenge(String tokenHex) async => Challenge.fromJson(
     await _send('POST', '/v1/attendance/challenge', {'token_hex': tokenHex}),
   );
@@ -275,12 +289,15 @@ class ClassLinkApi {
     String method,
     String path, [
     Map<String, Object?>? body,
+    bool authenticated = true,
   ]) async {
-    final token = await tokenProvider();
-    if (token == null) throw const ApiException(401, 'signed_out');
     final request = http.Request(method, Uri.parse('$baseUrl$path'))
-      ..headers['Authorization'] = 'Bearer $token'
       ..headers['Accept'] = 'application/json';
+    if (authenticated) {
+      final token = await tokenProvider();
+      if (token == null) throw const ApiException(401, 'signed_out');
+      request.headers['Authorization'] = 'Bearer $token';
+    }
     if (body != null) {
       request.headers['Content-Type'] = 'application/json';
       request.body = jsonEncode(body);

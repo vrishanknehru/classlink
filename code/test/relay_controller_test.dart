@@ -45,7 +45,14 @@ ClassLinkApi _api(http.Response Function(int call) respond) {
     baseUrl: 'https://api.test',
     tokenProvider: () async => 'tok',
     client: MockClient((request) async {
-      expect(request.url.path, '/v1/attendance/sessions/s-1/relay-token');
+      // The first fetch is signed in; refreshes use the grant, no sign in.
+      if (n == 0) {
+        expect(request.url.path, '/v1/attendance/sessions/s-1/relay-token');
+        expect(request.headers['Authorization'], 'Bearer tok');
+      } else {
+        expect(request.url.path, '/v1/attendance/relay/g-1');
+        expect(request.headers.containsKey('Authorization'), isFalse);
+      }
       return respond(n++);
     }),
   );
@@ -57,6 +64,7 @@ http.Response _token(int epoch) => http.Response(
     'epoch': epoch,
     'period_seconds': 6, // refresh every 2 s
     'expires_at': '2099-01-01T00:00:00Z',
+    'relay_grant': 'g-1',
   }),
   200,
 );
@@ -80,6 +88,27 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 2200));
     expect(radio.tokens, hasLength(2));
     expect(radio.tokens.last[8], 2); // epoch 2
+  });
+
+  test('keeps refreshing with the grant after sign out', () async {
+    final radio = _Radio();
+    var signedIn = true;
+    var n = 0;
+    final relay = RelayController(
+      api: ClassLinkApi(
+        baseUrl: 'https://api.test',
+        tokenProvider: () async => signedIn ? 'tok' : null,
+        client: MockClient((request) async => _token(++n)),
+      ),
+      sessionId: 's-1',
+      broadcaster: radio,
+    );
+    addTearDown(relay.dispose);
+    await relay.start();
+    signedIn = false;
+    await Future<void>.delayed(const Duration(milliseconds: 2200));
+    expect(relay.phase, RelayPhase.relaying);
+    expect(radio.tokens, hasLength(2));
   });
 
   test('stops for good when the server refuses', () async {

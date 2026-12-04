@@ -13,7 +13,6 @@ class StudentClassroomScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final stats = attendance.stats;
     final band = bandFor(stats.pct);
     final note = requirementNote(stats, self: true);
@@ -25,7 +24,7 @@ class StudentClassroomScreen extends StatelessWidget {
         children: [
           Card(
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
+              padding: const EdgeInsets.fromLTRB(16, 28, 16, 20),
               child: StatRow(stats),
             ),
           ),
@@ -59,9 +58,7 @@ class StudentClassroomScreen extends StatelessWidget {
               ),
             ),
           ],
-          const SizedBox(height: 20),
-          Text('Sessions', style: theme.textTheme.titleMedium),
-          const SizedBox(height: 8),
+          const SectionLabel('Sessions'),
           if (attendance.history.isEmpty)
             const Padding(
               padding: EdgeInsets.all(16),

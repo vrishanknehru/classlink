@@ -60,13 +60,14 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     final services = AppScope.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My classrooms'),
+        title: const BrandTitle(),
         actions: [
-          IconButton(
+          SquareIconButton(
             tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
+            icon: Icons.logout,
             onPressed: services.signOut,
           ),
+          const SizedBox(width: 8),
         ],
       ),
       floatingActionButton: FloatingActionButton.extended(
@@ -113,14 +114,23 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
               );
             }
             return ListView.separated(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
               itemCount: rooms.length + 1,
-              separatorBuilder: (_, _) => const SizedBox(height: 8),
+              separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 0 : 10),
               itemBuilder: (context, i) {
                 if (i == 0) {
-                  return Text(
-                    'Hello, ${widget.profile.fullName}',
-                    style: Theme.of(context).textTheme.titleMedium,
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      PageTitle(
+                        'Classrooms',
+                        subtitle: widget.profile.fullName,
+                      ),
+                      SectionLabel(
+                        '${rooms.length} '
+                        '${rooms.length == 1 ? 'classroom' : 'classrooms'}',
+                      ),
+                    ],
                   );
                 }
                 final room = rooms[i - 1];
@@ -170,7 +180,7 @@ class _ClassroomCardState extends State<_ClassroomCard> {
       child: InkWell(
         onTap: () => _open(TeacherClassroomScreen(classroom: room)),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          padding: const EdgeInsets.fromLTRB(16, 14, 8, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -181,7 +191,7 @@ class _ClassroomCardState extends State<_ClassroomCard> {
                   ),
                   IconButton(
                     tooltip: 'Copy join code ${room.joinCode}',
-                    icon: const Icon(Icons.copy, size: 20),
+                    icon: const Icon(Icons.copy_outlined, size: 18),
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: room.joinCode));
                       showSnack(context, 'Join code copied');
@@ -218,18 +228,20 @@ class _ClassroomCardState extends State<_ClassroomCard> {
                   }
                   return Text.rich(
                     TextSpan(children: parts),
-                    style: theme.textTheme.bodyMedium,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
                   );
                 },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Row(
                   children: [
                     Expanded(
                       child: FilledButton.icon(
-                        icon: const Icon(Icons.play_arrow),
+                        icon: const Icon(Icons.play_arrow_rounded),
                         label: const Text('Start attendance'),
                         onPressed: () =>
                             _open(TeacherSessionScreen(classroom: room)),

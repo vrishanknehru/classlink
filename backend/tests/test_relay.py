@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Any
 
 import pytest
 
@@ -122,3 +123,37 @@ def test_relay_token_expires_like_a_teacher_token(world: World, bob: Student) ->
 def test_outsider_cannot_fetch_a_relay_token(world: World, new_user: Callable[..., User]) -> None:
     outsider = new_user("eve@example.edu", "Eve", "1024169999")
     assert world.relay_token(outsider).status_code == 404
+
+
+def _grant_token(world: World, grant: str) -> Any:
+    return world.client.get(f"/v1/attendance/relay/{grant}")
+
+
+def test_relay_grant_keeps_working_without_a_sign_in(world: World, bob: Student) -> None:
+    assert world.check_in().status_code == 200
+    grant = world.relay_token().json()["relay_grant"]
+    resp = _grant_token(world, grant)
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["token_hex"] == _relay_hex(world)
+    assert world.check_in_as(bob, resp.json()["token_hex"]).status_code == 200
+
+
+def test_forged_relay_grant_is_refused(world: World) -> None:
+    assert world.check_in().status_code == 200
+    grant = world.relay_token().json()["relay_grant"]
+    forged = grant[:-2] + ("AA" if grant[-2:] != "AA" else "BB")
+    assert _grant_token(world, forged).status_code == 404
+    assert _grant_token(world, "not-a-grant").status_code == 404
+
+
+def test_relay_grant_stops_when_session_ends_or_relayer_marked_absent(world: World) -> None:
+    assert world.check_in().status_code == 200
+    grant = world.relay_token().json()["relay_grant"]
+    world.client.post(
+        f"/v1/sessions/{world.session['id']}/corrections",
+        json={"student_id": str(world.student.id), "status": "absent", "reason": "left early"},
+        headers=world.teacher.headers,
+    )
+    assert _grant_token(world, grant).json()["detail"] == "relay_not_allowed"
+    world.end_session()
+    assert _grant_token(world, grant).json()["detail"] == "session_not_active"

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_services.dart';
 import '../auth/auth_service.dart';
+import 'brand.dart';
 import 'widgets.dart';
 
 class SignInScreen extends StatefulWidget {
@@ -83,14 +84,11 @@ class _SignInScreenState extends State<SignInScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.bluetooth_searching,
-                    size: 56,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
+                  const Center(child: FadeIn(child: ClassLinkTile(size: 64))),
+                  const SizedBox(height: 16),
+                  TypeIn(
                     'ClassLink',
+                    perChar: const Duration(milliseconds: 60),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.headlineMedium,
                   ),
@@ -170,12 +168,6 @@ class _SignInScreenState extends State<SignInScreen> {
                     const SizedBox(height: 12),
                     Text(_info!),
                   ],
-                  const SizedBox(height: 24),
-                  Text(
-                    'Server: ${services.config.apiBaseUrl}',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall,
-                  ),
                 ],
               ),
             ),

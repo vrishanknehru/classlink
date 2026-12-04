@@ -15,6 +15,8 @@ token stops working once its epoch falls outside the grace window.
 
 from __future__ import annotations
 
+import base64
+import binascii
 import hashlib
 import hmac
 import struct
@@ -86,3 +88,34 @@ def tag_is_valid(secret: bytes, session_id: UUID, token: ParsedToken) -> bool:
 def epoch_is_fresh(token_epoch: int, now_epoch: int, grace_epochs: int) -> bool:
     """Accept the current epoch, up to `grace_epochs` old, and one ahead for clock skew."""
     return now_epoch - grace_epochs <= token_epoch <= now_epoch + 1
+
+
+_GRANT_DOMAIN = b"classlink-relay-grant-v1"
+_GRANT_MAC_LENGTH = 16
+
+
+def make_relay_grant(secret: bytes, session_id: UUID, student_id: UUID) -> str:
+    """An opaque grant letting a phone keep fetching its relay token without a sign in.
+
+    It names one student in one session and carries no expiry of its own: the
+    server honours it only while that session is active and that student is still
+    directly present, so ending the session or marking them absent revokes it.
+    """
+    body = session_id.bytes + student_id.bytes
+    mac = hmac.new(secret, _GRANT_DOMAIN + body, hashlib.sha256).digest()[:_GRANT_MAC_LENGTH]
+    return base64.urlsafe_b64encode(body + mac).rstrip(b"=").decode()
+
+
+def parse_relay_grant(secret: bytes, grant: str) -> tuple[UUID, UUID] | None:
+    """(session_id, student_id) from a grant, or None when it is malformed or forged."""
+    try:
+        raw = base64.urlsafe_b64decode(grant + "=" * (-len(grant) % 4))
+    except (ValueError, binascii.Error):
+        return None
+    if len(raw) != 32 + _GRANT_MAC_LENGTH:
+        return None
+    body, mac = raw[:32], raw[32:]
+    expected = hmac.new(secret, _GRANT_DOMAIN + body, hashlib.sha256).digest()
+    if not hmac.compare_digest(mac, expected[:_GRANT_MAC_LENGTH]):
+        return None
+    return UUID(bytes=body[:16]), UUID(bytes=body[16:])

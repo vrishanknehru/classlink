@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import '../util/attendance_band.dart';
+import 'brand.dart';
 
 void showSnack(BuildContext context, String message) {
   ScaffoldMessenger.of(context)
@@ -47,14 +48,20 @@ class CenteredMessage extends StatelessWidget {
       padding: const EdgeInsets.all(24),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: [
-          if (loading) const CircularProgressIndicator(),
-          if (icon != null) Icon(icon, size: 48),
-          const SizedBox(height: 16),
-          Text(message, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          ...actions,
-        ],
+        children: loading
+            ? [Loader(caption: message), ...actions]
+            : [
+                if (icon != null)
+                  Icon(
+                    icon,
+                    size: 40,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                const SizedBox(height: 16),
+                FadeIn(child: Text(message, textAlign: TextAlign.center)),
+                const SizedBox(height: 16),
+                ...actions,
+              ],
       ),
     ),
   );
@@ -77,22 +84,26 @@ class AttendanceBadge extends StatelessWidget {
         'Attendance ${formatPercent(pct)}, close to the ${requiredPercent.toInt()} percent requirement',
       AttendanceBand.ok => 'Attendance ${formatPercent(pct)}',
     };
+    final neutral = band == AttendanceBand.ok || band == AttendanceBand.none;
     return Semantics(
       label: label,
       excludeSemantics: true,
       child: Container(
-        constraints: const BoxConstraints(minWidth: 52),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        constraints: const BoxConstraints(minWidth: 56),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: bg,
-          borderRadius: BorderRadius.circular(999),
+          borderRadius: BorderRadius.circular(8),
+          border: neutral
+              ? Border.all(color: Theme.of(context).colorScheme.outlineVariant)
+              : null,
         ),
         child: Text(
           formatPercent(pct),
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.labelLarge?.copyWith(
             color: fg,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w500,
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
@@ -111,41 +122,272 @@ TextStyle? nameStyle(BuildContext context, double? pct, {TextStyle? base}) {
   );
 }
 
-/// Held, attended and percentage side by side.
+/// The percentage as a large thin figure, with held and attended beneath.
+/// The figure takes a band colour only for the 75% warnings.
 class StatRow extends StatelessWidget {
   final AttendanceStats stats;
-  const StatRow(this.stats, {super.key});
+  final String label;
+  const StatRow(this.stats, {super.key, this.label = 'Attendance'});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final band = bandFor(stats.pct);
-    final pctColor = band == AttendanceBand.none
-        ? null
-        : BandColors.resolve(context).colorsFor(context, band).$2;
-    Widget cell(String value, String label, {Color? color}) => Expanded(
+    final warn =
+        band == AttendanceBand.shortage || band == AttendanceBand.warning;
+    final pctColor = warn
+        ? BandColors.resolve(context).colorsFor(context, band).$2
+        : null;
+    Widget cell(String value, String label) => Expanded(
       child: Column(
         children: [
-          Text(
-            value,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              color: color,
-              fontWeight: FontWeight.w600,
+          CountUp(
+            value: double.tryParse(value) ?? 0,
+            format: (v) => v.round().toString(),
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
-          Text(label, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 2),
+          SectionLabel(label, padding: EdgeInsets.zero),
         ],
       ),
     );
-    return Row(
+    return Column(
       children: [
-        cell('${stats.held}', 'Classes held'),
-        cell('${stats.attended}', 'Attended'),
-        cell(formatPercent(stats.pct), 'Attendance', color: pctColor),
+        BigFigure(
+          value: formatPercent(stats.pct),
+          countTo: stats.pct,
+          format: (v) => formatPercent(v.roundToDouble()),
+          label: label,
+          color: pctColor,
+        ),
+        const SizedBox(height: 20),
+        const Divider(),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            cell('${stats.held}', 'Held'),
+            cell('${stats.attended}', 'Attended'),
+            cell('${stats.held - stats.attended}', 'Missed'),
+          ],
+        ),
       ],
     );
   }
 }
+
+/// Small uppercase grey label above a group, with an optional action.
+class SectionLabel extends StatelessWidget {
+  final String text;
+  final Widget? trailing;
+  final EdgeInsetsGeometry padding;
+  const SectionLabel(
+    this.text, {
+    super.key,
+    this.trailing,
+    this.padding = const EdgeInsets.fromLTRB(4, 24, 4, 10),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final label = Text(
+      text.toUpperCase(),
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+        letterSpacing: 1.4,
+        fontWeight: FontWeight.w500,
+      ),
+    );
+    return Padding(
+      padding: padding,
+      child: trailing == null
+          ? label
+          : Row(children: [label, const Spacer(), trailing!]),
+    );
+  }
+}
+
+/// Large light page title with an optional grey line under it.
+class PageTitle extends StatelessWidget {
+  final String title;
+  final String? subtitle;
+  const PageTitle(this.title, {super.key, this.subtitle});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FadeIn(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              title,
+              style: theme.textTheme.headlineLarge?.copyWith(height: 1.15),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                subtitle!,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A huge thin centred number with a small label under it.
+class BigFigure extends StatelessWidget {
+  final String value;
+  final String label;
+  final Color? color;
+
+  /// When set, the figure counts up from 0 to this number on first show,
+  /// rendered with [format]. The final frame shows [value].
+  final double? countTo;
+  final String Function(double)? format;
+  const BigFigure({
+    super.key,
+    required this.value,
+    required this.label,
+    this.color,
+    this.countTo,
+    this.format,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: '$label $value',
+      excludeSemantics: true,
+      child: Column(
+        children: [
+          Builder(
+            builder: (context) {
+              final style = theme.textTheme.displayLarge?.copyWith(
+                fontWeight: FontWeight.w300,
+                fontSize: 64,
+                letterSpacing: -2,
+                height: 1.05,
+                color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              );
+              final target = countTo;
+              if (target == null || format == null) {
+                return Text(value, style: style);
+              }
+              return CountUp(
+                value: target,
+                format: (v) => v >= target ? value : format!(v),
+                style: style,
+              );
+            },
+          ),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The app mark and name, for the home screen app bars.
+class BrandTitle extends StatelessWidget {
+  const BrandTitle({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const ClassLinkTile(size: 28),
+        const SizedBox(width: 10),
+        TypeIn(
+          'ClassLink',
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w600),
+        ),
+      ],
+    );
+  }
+}
+
+/// Square bordered icon button for app bars, as in the reference design.
+class SquareIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  const SquareIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        style: IconButton.styleFrom(
+          fixedSize: const Size(44, 44),
+          backgroundColor: scheme.surfaceContainerLowest,
+          foregroundColor: scheme.onSurface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+            side: BorderSide(color: scheme.outlineVariant),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small status dot: solid ink when on, outline grey when off.
+class StatusDot extends StatelessWidget {
+  final bool on;
+  const StatusDot({super.key, required this.on});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      width: 8,
+      height: 8,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: on ? scheme.onSurface : scheme.outline,
+      ),
+    );
+  }
+}
+
+/// Present / not present icon in ink and grey.
+Widget presenceIcon(BuildContext context, bool present) => Icon(
+  present ? Icons.check_circle : Icons.radio_button_unchecked,
+  color: present
+      ? Theme.of(context).colorScheme.onSurface
+      : Theme.of(context).colorScheme.outline,
+  semanticLabel: present ? 'Present' : 'Not present',
+);
 
 /// One line under the stats: what the student needs to do, if anything.
 String? requirementNote(AttendanceStats s, {bool self = false}) {

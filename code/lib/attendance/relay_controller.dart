@@ -9,13 +9,17 @@ import '../ble/teacher_broadcaster.dart';
 
 enum RelayPhase { starting, relaying, stopped, failed }
 
-/// After a direct check in, lets this phone serve a relay token so a
-/// classmate out of the teacher's range can check in through it (one hop).
+/// After a direct check in, this phone serves a relay token so a classmate
+/// out of the teacher's range can check in through it (one hop). Relaying is
+/// not optional for students who checked in directly.
 ///
 /// The server issues the token only while this student is still marked
 /// present from a direct check in, and only while the session runs. On 409
-/// the relay stops for good. It runs only while the screen holding it is
-/// open; leaving the screen disposes it and the radio stops.
+/// the relay stops for good. The controller lives in [AppServices], not in a
+/// screen, so it keeps running when the student leaves the check in screen
+/// or signs out: after the first fetch it refreshes with a relay grant that
+/// needs no sign in. It stops when the session ends, the teacher marks the
+/// student absent, or the app process ends.
 class RelayController extends ChangeNotifier {
   final ClassLinkApi api;
   final String sessionId;
@@ -45,6 +49,7 @@ class RelayController extends ChangeNotifier {
 
   Timer? _timer;
   bool _disposed = false;
+  String? _grant;
 
   Future<void> start() async {
     if (isActive || _disposed) return;
@@ -70,8 +75,12 @@ class RelayController extends ChangeNotifier {
   Future<bool> _refresh() async {
     _timer?.cancel();
     try {
-      final token = await api.relayToken(sessionId);
+      final grant = _grant;
+      final token = grant == null
+          ? await api.relayToken(sessionId)
+          : await api.relayTokenByGrant(grant);
       if (_disposed) return false;
+      _grant ??= token.relayGrant;
       broadcaster.updateToken(hexToBytes(token.tokenHex));
       final every = Duration(
         milliseconds: math.max(

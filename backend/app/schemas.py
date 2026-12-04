@@ -85,6 +85,12 @@ class TokenOut(BaseModel):
     expires_at: AwareDatetime
 
 
+class RelayTokenOut(TokenOut):
+    # Lets the phone keep relaying after the student leaves the app or signs
+    # out. Valid only while the session runs and the student stays present.
+    relay_grant: str
+
+
 class ChallengeIn(BaseModel):
     token_hex: str = Field(min_length=2, max_length=64)
 

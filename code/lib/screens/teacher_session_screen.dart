@@ -8,6 +8,7 @@ import '../app_services.dart';
 import '../teacher/session_controller.dart';
 import '../util/permissions.dart';
 import 'correction_sheet.dart';
+import 'brand.dart';
 import 'widgets.dart';
 
 /// Runs a live session, or with [past] set, reviews an ended one.
@@ -154,7 +155,7 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
                   icon: _exporting
                       ? const SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: ClassLinkMark(animate: true),
                         )
                       : const Icon(Icons.file_download_outlined),
                   onPressed: _exporting ? null : _export,
@@ -238,7 +239,7 @@ class _TeacherSessionScreenState extends State<TeacherSessionScreen> {
                 const SizedBox(height: 8),
                 ErrorText(c.warning!),
               ],
-              const SizedBox(height: 16),
+              SectionLabel('Students · ${c.roster.length}'),
               if (c.roster.isEmpty)
                 const Padding(
                   padding: EdgeInsets.all(24),
@@ -294,60 +295,55 @@ class _Header extends StatelessWidget {
             ? 'Ended'
             : 'Ended · started ${formatWhen(context, c.startedAt!)}',
     };
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            Expanded(
+    final dim = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              StatusDot(on: live),
+              const SizedBox(width: 8),
+              Text(
+                status.toUpperCase(),
+                style: theme.textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.4,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+        BigFigure(
+          value: '${c.presentCount}/${c.roster.length}',
+          label: 'Present',
+        ),
+        if (!c.isReview) ...[
+          const SizedBox(height: 24),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: live
-                              ? Colors.green
-                              : theme.colorScheme.outline,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(status, style: theme.textTheme.labelLarge),
-                    ],
-                  ),
-                  if (!c.isReview) ...[
-                    const SizedBox(height: 8),
-                    Text('Room code', style: theme.textTheme.bodySmall),
-                    Text(
-                      c.roomCode ?? '········',
-                      style: theme.textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 3,
-                      ),
+                  Text('Room code', style: dim),
+                  const SizedBox(height: 4),
+                  Text(
+                    c.roomCode ?? '········',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      letterSpacing: 4,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ],
+                  ),
                 ],
               ),
             ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  '${c.presentCount}/${c.roster.length}',
-                  style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                Text('present', style: theme.textTheme.bodySmall),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -359,7 +355,6 @@ class _RosterTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final via = markedVia(
       status: row.status,
       source: row.source,
@@ -373,11 +368,7 @@ class _RosterTile extends StatelessWidget {
       if (!row.isManual && row.medianRssi != null) '${row.medianRssi} dBm',
     ].join(' · ');
     return ListTile(
-      leading: Icon(
-        row.isPresent ? Icons.check_circle : Icons.radio_button_unchecked,
-        color: row.isPresent ? Colors.green : theme.colorScheme.outline,
-        semanticLabel: row.isPresent ? 'Present' : 'Not present',
-      ),
+      leading: presenceIcon(context, row.isPresent),
       title: Text(row.fullName, style: nameStyle(context, row.stats.pct)),
       subtitle: details.isEmpty ? null : Text(details),
       trailing: Row(

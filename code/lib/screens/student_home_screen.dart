@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../app_services.dart';
+import '../attendance/relay_controller.dart';
 import 'student_checkin_screen.dart';
 import 'student_classroom_screen.dart';
+import 'brand.dart';
 import 'widgets.dart';
 
 class StudentHomeScreen extends StatefulWidget {
@@ -26,7 +28,9 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
 
   Future<void> _reload() async {
     final next = AppScope.of(context).api.myAttendance();
-    setState(() => _rooms = next);
+    setState(() {
+      _rooms = next;
+    });
     await next.catchError((_) => <ClassroomAttendance>[]);
   }
 
@@ -52,31 +56,55 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('ClassLink'),
+        title: const BrandTitle(),
         actions: [
-          IconButton(
+          SquareIconButton(
             tooltip: 'Join a classroom',
-            icon: const Icon(Icons.group_add),
+            icon: Icons.add,
             onPressed: _join,
           ),
-          IconButton(
+          SquareIconButton(
             tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
+            icon: Icons.logout,
             onPressed: services.signOut,
           ),
+          const SizedBox(width: 8),
         ],
       ),
       body: RefreshIndicator(
         onRefresh: _reload,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Text(widget.profile.fullName, style: theme.textTheme.titleLarge),
-            if (widget.profile.rollNumber != null)
-              Text('Roll ${widget.profile.rollNumber}'),
-            const SizedBox(height: 16),
+            PageTitle(
+              widget.profile.fullName,
+              subtitle: widget.profile.rollNumber == null
+                  ? null
+                  : 'Roll ${widget.profile.rollNumber}',
+            ),
+            FutureBuilder<List<ClassroomAttendance>>(
+              future: _rooms,
+              builder: (context, snap) {
+                final rooms = snap.data;
+                if (rooms == null || rooms.isEmpty) {
+                  return const SizedBox(height: 24);
+                }
+                final held = rooms.fold(0, (n, r) => n + r.stats.held);
+                final attended = rooms.fold(0, (n, r) => n + r.stats.attended);
+                final overall = AttendanceStats(
+                  held: held,
+                  attended: attended,
+                  pct: held == 0 ? null : attended * 100 / held,
+                );
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 28),
+                  child: StatRow(overall, label: 'Overall attendance'),
+                );
+              },
+            ),
+            const _RelayStatus(),
             FilledButton.icon(
-              icon: const Icon(Icons.how_to_reg),
+              icon: const Icon(Icons.bluetooth_searching),
               label: const Text('Check in to class'),
               onPressed: () async {
                 await Navigator.of(context).push(
@@ -87,17 +115,14 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 if (mounted) await _reload();
               },
             ),
-            const SizedBox(height: 24),
-            Row(
-              children: [
-                Text('My classrooms', style: theme.textTheme.titleMedium),
-                const Spacer(),
-                TextButton.icon(
-                  onPressed: _join,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Join'),
-                ),
-              ],
+            SectionLabel(
+              'My classrooms',
+              trailing: TextButton.icon(
+                onPressed: _join,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Join'),
+              ),
+              padding: const EdgeInsets.fromLTRB(4, 20, 0, 4),
             ),
             FutureBuilder<List<ClassroomAttendance>>(
               future: _rooms,
@@ -105,7 +130,7 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 if (snap.connectionState != ConnectionState.done) {
                   return const Padding(
                     padding: EdgeInsets.all(24),
-                    child: Center(child: CircularProgressIndicator()),
+                    child: Center(child: Loader()),
                   );
                 }
                 if (snap.hasError) {
@@ -114,11 +139,17 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
                 }
                 final rooms = snap.data!;
                 if (rooms.isEmpty) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 16,
+                      horizontal: 4,
+                    ),
                     child: Text(
                       'You have not joined any classroom. Ask your teacher '
                       'for the join code and tap Join.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   );
                 }
@@ -202,4 +233,47 @@ class _JoinDialogState extends State<_JoinDialog> {
       ),
     ],
   );
+}
+
+/// A one line note while this phone relays for classmates, so the student
+/// knows the radio is still on after leaving the check in screen.
+class _RelayStatus extends StatelessWidget {
+  const _RelayStatus();
+
+  @override
+  Widget build(BuildContext context) {
+    final services = AppScope.of(context);
+    return ValueListenableBuilder<RelayController?>(
+      valueListenable: services.relay,
+      builder: (context, relay, _) {
+        if (relay == null) return const SizedBox.shrink();
+        return ListenableBuilder(
+          listenable: relay,
+          builder: (context, _) {
+            if (!relay.isActive) return const SizedBox.shrink();
+            final theme = Theme.of(context);
+            final n = relay.readsServed;
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Row(
+                children: [
+                  const ClassLinkMark(size: 18, animate: true),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Helping classmates check in · '
+                      '$n ${n == 1 ? 'read' : 'reads'}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
 }

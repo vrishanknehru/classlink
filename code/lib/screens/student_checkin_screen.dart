@@ -4,6 +4,7 @@ import '../app_services.dart';
 import '../attendance/check_in_controller.dart';
 import '../attendance/relay_controller.dart';
 import '../util/permissions.dart';
+import 'brand.dart';
 import 'widgets.dart';
 
 class StudentCheckInScreen extends StatefulWidget {
@@ -33,13 +34,15 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
   void dispose() {
     _controller?.removeListener(_maybeStartRelay);
     _controller?.dispose();
-    _relay?.dispose();
+    // The relay is not disposed here: it belongs to AppServices and keeps
+    // running after this screen closes.
     super.dispose();
   }
 
-  /// After a direct check in, serve a relay token so a classmate further
-  /// back can check in through this phone. On by default; one hop only, so
-  /// a phone that checked in through a relay never relays.
+  /// After a direct check in (or pressing check in when already marked),
+  /// serve a relay token so a classmate further back can check in through
+  /// this phone. Always on; one hop only, so a phone that checked in through
+  /// a relay never relays.
   void _maybeStartRelay() {
     final c = _controller!;
     final result = c.result;
@@ -51,10 +54,7 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
       return;
     }
     setState(() {
-      _relay = RelayController(
-        api: AppScope.of(context).api,
-        sessionId: c.sessionId!,
-      )..start();
+      _relay = AppScope.of(context).startRelay(c.sessionId!);
     });
   }
 
@@ -126,26 +126,38 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
                 final (icon, text) = _describe(c);
                 final done = c.step == CheckInStep.done;
                 final failed = c.step == CheckInStep.failed;
-                final color = done
-                    ? Colors.green
-                    : (failed
-                          ? theme.colorScheme.error
-                          : theme.colorScheme.primary);
+                final color = failed
+                    ? theme.colorScheme.error
+                    : (done
+                          ? theme.colorScheme.onSurface
+                          : theme.colorScheme.onSurfaceVariant);
                 return ListView(
                   padding: const EdgeInsets.all(24),
                   children: [
                     const SizedBox(height: 24),
-                    Icon(icon, size: 96, color: color),
-                    const SizedBox(height: 16),
-                    Text(
-                      text,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.titleMedium,
+                    Center(
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: c.isBusy
+                            ? const ClassLinkMark(size: 96, animate: true)
+                            : Icon(
+                                icon,
+                                key: ValueKey(icon),
+                                size: 96,
+                                color: color,
+                              ),
+                      ),
                     ),
-                    if (c.isBusy) ...[
-                      const SizedBox(height: 16),
-                      const LinearProgressIndicator(),
-                    ],
+                    const SizedBox(height: 20),
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 250),
+                      child: TypeIn(
+                        text,
+                        key: ValueKey(text),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
                     const SizedBox(height: 24),
                     if (c.roomCode != null)
                       _InfoRow(
@@ -241,8 +253,9 @@ class _RelayCard extends StatelessWidget {
             title = 'Helping classmates further back';
             final n = relay.readsServed;
             body =
-                'Classmates out of the teacher\'s range can check in through '
-                'your phone. Keep this screen open. '
+                'Classmates out of the teacher\'s range check in through '
+                'your phone until class ends, even if you leave this screen '
+                'or sign out. Keep ClassLink open in the background. '
                 '$n ${n == 1 ? 'read' : 'reads'} so far.';
           case RelayPhase.stopped:
             title = 'Not helping classmates';
@@ -258,7 +271,9 @@ class _RelayCard extends StatelessWidget {
               children: [
                 Icon(
                   relay.isActive ? Icons.cell_tower : Icons.portable_wifi_off,
-                  color: relay.isActive ? theme.colorScheme.primary : null,
+                  color: relay.isActive
+                      ? theme.colorScheme.onSurface
+                      : theme.colorScheme.outline,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -271,9 +286,7 @@ class _RelayCard extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (relay.isActive)
-                  TextButton(onPressed: relay.stop, child: const Text('Stop'))
-                else if (relay.phase == RelayPhase.failed)
+                if (relay.phase == RelayPhase.failed)
                   TextButton(
                     onPressed: relay.start,
                     child: const Text('Retry'),
