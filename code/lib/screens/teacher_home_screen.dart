@@ -55,6 +55,15 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
     }
   }
 
+  Future<void> _exportEvaluation() async {
+    try {
+      final csv = await AppScope.of(context).api.evaluationCsv();
+      await shareCsv(csv, 'evaluation_runs', subject: 'ClassLink evaluation');
+    } on ApiException catch (e) {
+      if (mounted) showSnack(context, e.message);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
@@ -62,6 +71,12 @@ class _TeacherHomeScreenState extends State<TeacherHomeScreen> {
       appBar: AppBar(
         title: const BrandTitle(),
         actions: [
+          SquareIconButton(
+            tooltip: 'Export evaluation CSV',
+            icon: Icons.download_outlined,
+            onPressed: _exportEvaluation,
+          ),
+          const SizedBox(width: 8),
           SquareIconButton(
             tooltip: 'Sign out',
             icon: Icons.logout,

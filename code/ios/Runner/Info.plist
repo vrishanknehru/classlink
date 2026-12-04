@@ -26,6 +26,8 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSFaceIDUsageDescription</key>
+	<string>ClassLink uses Face ID to confirm it is you before marking your attendance.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>ClassLink uses Bluetooth to broadcast and detect classroom attendance sessions.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>

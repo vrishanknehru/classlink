@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import accounts, attendance, reports, sessions
+from app.api import accounts, admin, attendance, evaluation, reports, sessions
 from app.auth_tokens import TokenVerifier
 from app.config import Settings
 from app.db import Database
@@ -63,6 +63,8 @@ def create_app(
     app.include_router(sessions.classroom_router)
     app.include_router(attendance.router)
     app.include_router(reports.router)
+    app.include_router(admin.router)
+    app.include_router(evaluation.router)
     return app
 
 

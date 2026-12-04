@@ -15,6 +15,7 @@ from app.config import Settings
 from app.db import ActiveSessionExists, Database
 from app.domain import AttendanceStatus, Profile, Session
 from app.schemas import (
+    AdvertisingStartedOut,
     AttendanceOut,
     CorrectionIn,
     RosterRowOut,
@@ -96,6 +97,22 @@ def end_session(session_id: UUID, teacher: Teacher, db: Db) -> SessionOut:
     return _session_out(ended)
 
 
+@router.post("/{session_id}/advertising-started", response_model=AdvertisingStartedOut)
+def advertising_started(
+    session_id: UUID, teacher: Teacher, db: Db, now: Now
+) -> AdvertisingStartedOut:
+    """The teacher phone reports when it began advertising. Only the first report counts.
+
+    The evaluation measures discovery latency from this moment.
+    """
+    session = owned_session(session_id, teacher, db)
+    if not session.active:
+        raise HTTPException(status.HTTP_409_CONFLICT, detail="session_not_active")
+    return AdvertisingStartedOut(
+        advertising_started_at=db.mark_advertising_started(session.id, now)
+    )
+
+
 @router.get("/{session_id}/token", response_model=TokenOut)
 def current_token(
     session_id: UUID,
@@ -155,6 +172,7 @@ def export_csv(session_id: UUID, teacher: Teacher, db: Db) -> Response:
             "Source",
             "Median RSSI (dBm)",
             "Recorded At",
+            "Verified With",
         ]  # fmt: skip
     )
     for r in db.roster(session):
@@ -168,6 +186,7 @@ def export_csv(session_id: UUID, teacher: Teacher, db: Db) -> Response:
                 r.source.value if r.source else "no_record",
                 r.median_rssi if r.median_rssi is not None else "",
                 r.recorded_at.isoformat() if r.recorded_at else "",
+                r.auth_method or "",
             ]
         )
     db.audit("export_downloaded", teacher.id, "session", session.id)

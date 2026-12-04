@@ -101,6 +101,7 @@ def _attendance(r: Row) -> Attendance:
         r["relay_hop"],
         r["relayed_by"],
         r["relay_ref"],
+        r.get("auth_method"),
     )
 
 
@@ -189,6 +190,53 @@ class Database:
         stored = self.get_profile(profile.id)
         assert stored is not None
         return stored
+
+    def search_profiles(self, query: str | None, limit: int = 50) -> list[Profile]:
+        """Profiles whose name, email or roll number contains `query`, by name."""
+        pattern = f"%{query.strip()}%" if query and query.strip() else "%"
+        with self._conn() as conn:
+            rows = conn.execute(
+                "select * from profiles where full_name ilike %(p)s or email ilike %(p)s "
+                "or coalesce(roll_number, '') ilike %(p)s order by full_name limit %(n)s",
+                {"p": pattern, "n": limit},
+            ).fetchall()
+        return [_profile(r) for r in rows]
+
+    def set_role(
+        self, user_id: UUID, role: Role, roll_number: str | None, actor_id: UUID | None
+    ) -> Profile | None:
+        """Change a profile's role and audit it. Returns None if there is no profile.
+
+        The roll number is replaced only when one is given. A student must have
+        one; the database check rejects a student without it.
+        """
+        with self._conn() as conn, conn.transaction():
+            before = conn.execute(
+                "select role from profiles where id = %s for update", (user_id,)
+            ).fetchone()
+            if before is None:
+                return None
+            row = conn.execute(
+                "update profiles set role = %s, roll_number = coalesce(%s, roll_number) "
+                "where id = %s returning *",
+                (role.value, roll_number, user_id),
+            ).fetchone()
+            assert row is not None
+            if before["role"] != role.value:
+                _audit(conn, "role_changed", actor_id, "profile", user_id,
+                       {"from": before["role"], "to": role.value})  # fmt: skip
+        return _profile(row)
+
+    def recent_audit(self, limit: int = 100) -> list[Row]:
+        """Newest audit events first, with the actor's name."""
+        with self._conn() as conn:
+            return conn.execute(
+                "select e.id, e.action, e.actor_id, p.full_name as actor_name, "
+                "e.subject_type, e.subject_id, e.details, e.created_at "
+                "from audit_events e left join profiles p on p.id = e.actor_id "
+                "order by e.id desc limit %s",
+                (limit,),
+            ).fetchall()
 
     # --- classrooms and enrollment ----------------------------------------
     def create_classroom(self, teacher_id: UUID, name: str) -> Classroom:
@@ -346,6 +394,49 @@ class Database:
             _audit(conn, "session_ended", actor_id, "session", session_id)
         return _session(row)
 
+    def mark_advertising_started(self, session_id: UUID, at: datetime) -> datetime:
+        """Record the first time the teacher phone advertised. Later reports are ignored."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "update sessions set advertising_started_at = "
+                "coalesce(advertising_started_at, %s) where id = %s "
+                "returning advertising_started_at",
+                (at, session_id),
+            ).fetchone()
+        assert row is not None
+        started: datetime = row["advertising_started_at"]
+        return started
+
+    # --- evaluation -------------------------------------------------------
+    def add_evaluation_run(self, session_id: UUID, student_id: UUID, run: dict[str, Any]) -> UUID:
+        columns = list(run)
+        with self._conn() as conn:
+            row = conn.execute(
+                "insert into evaluation_runs (session_id, student_id, "
+                + ", ".join(columns)
+                + ") values (%s, %s"
+                + ", %s" * len(columns)
+                + ") returning id",
+                (session_id, student_id, *run.values()),
+            ).fetchone()
+        assert row is not None
+        run_id: UUID = row["id"]
+        return run_id
+
+    def evaluation_runs(self, teacher_id: UUID | None) -> list[Row]:
+        """Runs with their session's policy, oldest first. Only the teacher's own
+        classrooms when `teacher_id` is given (admins pass None for all)."""
+        with self._conn() as conn:
+            return conn.execute(
+                "select r.*, s.alias, s.rssi_threshold_dbm, s.sample_window_seconds, "
+                "s.min_samples, s.advertising_started_at, c.name as classroom_name "
+                "from evaluation_runs r join sessions s on s.id = r.session_id "
+                "join classrooms c on c.id = s.classroom_id "
+                "where %(t)s::uuid is null or c.teacher_id = %(t)s::uuid "
+                "order by r.created_at, r.id",
+                {"t": teacher_id},
+            ).fetchall()
+
     # --- challenges -------------------------------------------------------
     def create_challenge(
         self, session_id: UUID, student_id: UUID, token_hex: str, issued_at: datetime,
@@ -383,6 +474,7 @@ class Database:
         observed_at: datetime,
         now: datetime,
         relayed_by: UUID | None = None,
+        auth_method: str | None = None,
     ) -> tuple[Attendance, bool]:
         """Consume the challenge and record attendance atomically.
 
@@ -414,13 +506,14 @@ class Database:
                                 row = conn.execute(
                                     "insert into attendance (session_id, student_id, status, "
                                     "source, median_rssi, sample_count, observed_at, device_id, "
-                                    "challenge_id, relay_hop, relayed_by, relay_ref) "
+                                    "challenge_id, relay_hop, relayed_by, relay_ref, "
+                                    "auth_method) "
                                     "values (%s, %s, 'present', 'ble_claim', %s, %s, %s, %s, %s, "
-                                    "%s, %s, %s) "
+                                    "%s, %s, %s, %s) "
                                     "on conflict (session_id, student_id) do nothing returning *",
                                     (challenge.session_id, challenge.student_id, median_rssi,
                                      sample_count, observed_at, device_id, challenge.id, hop,
-                                     relayed_by, ref),
+                                     relayed_by, ref, auth_method),
                                 ).fetchone()  # fmt: skip
                             break
                         except errors.UniqueViolation as exc:
@@ -432,7 +525,8 @@ class Database:
                     _audit(conn, "claim_accepted", challenge.student_id, "session",
                            challenge.session_id, {"median_rssi": median_rssi,
                                                   "relay_hop": hop,
-                                                  "relayed_by": relayed_by})  # fmt: skip
+                                                  "relayed_by": relayed_by,
+                                                  "auth_method": auth_method})  # fmt: skip
                     return _attendance(row), True
             except NonceAlreadyUsed:
                 existing = self.attendance_for_challenge(challenge.id)
@@ -478,7 +572,7 @@ class Database:
                 _STATS_CTE
                 + "select p.id, p.full_name, p.roll_number, a.status, a.source, a.median_rssi, "
                 "a.created_at, coalesce(a.relay_hop, 0) as relay_hop, a.correction_reason, "
-                "r.full_name as relayed_by_name, st.held, st.attended "
+                "r.full_name as relayed_by_name, st.held, st.attended, a.auth_method "
                 "from enrollments e join profiles p on p.id = e.student_id "
                 "left join attendance a on a.student_id = p.id and a.session_id = %(session_id)s "
                 "left join profiles r on r.id = a.relayed_by "
@@ -499,6 +593,7 @@ class Database:
                 r["relayed_by_name"],
                 r["correction_reason"],
                 _stats(r),
+                r["auth_method"],
             )  # fmt: skip
             for r in rows
         ]
@@ -526,7 +621,7 @@ class Database:
             rows = conn.execute(
                 "select s.id, s.started_at, s.ended_at, coalesce(a.status, 'absent') as status, "
                 "a.source, a.median_rssi, coalesce(a.relay_hop, 0) as relay_hop, "
-                "r.full_name as relayed_by_name, a.correction_reason "
+                "r.full_name as relayed_by_name, a.correction_reason, a.auth_method "
                 "from enrollments e join sessions s on s.classroom_id = e.classroom_id "
                 "left join attendance a on a.session_id = s.id and a.student_id = e.student_id "
                 "left join profiles r on r.id = a.relayed_by "
@@ -546,6 +641,7 @@ class Database:
                 r["relay_hop"],
                 r["relayed_by_name"],
                 r["correction_reason"],
+                r["auth_method"],
             )  # fmt: skip
             for r in rows
         ]

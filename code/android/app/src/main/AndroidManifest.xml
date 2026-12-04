@@ -4,6 +4,9 @@
     <!-- Talks to the ClassLink API and Supabase Auth. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Fingerprint / face check before an attendance claim is signed. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+
     <uses-feature
         android:name="android.hardware.bluetooth_le"
         android:required="true" />

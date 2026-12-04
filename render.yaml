@@ -22,3 +22,5 @@ services:
         sync: false   # 32+ random bytes; python -c "import secrets; print(secrets.token_hex(32))"
       - key: CLASSLINK_TEACHER_EMAILS
         sync: false   # JSON list, e.g. ["teacher@thapar.edu"]
+      - key: CLASSLINK_ADMIN_EMAILS
+        sync: false   # JSON list of accounts that assign teacher/student roles

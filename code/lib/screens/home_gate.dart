@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api_client.dart';
 import '../api/models.dart';
 import '../app_services.dart';
+import 'admin_home_screen.dart';
 import 'profile_setup_screen.dart';
 import 'sign_in_screen.dart';
 import 'student_home_screen.dart';
@@ -48,7 +49,7 @@ class _ProfileLoaderState extends State<_ProfileLoader> {
     final services = AppScope.of(context);
     try {
       final profile = await services.api.me();
-      if (!profile.isTeacher) {
+      if (profile.role == Role.student) {
         await services.ensureDeviceBound(profile.id);
       }
       return profile;
@@ -93,9 +94,11 @@ class _ProfileLoaderState extends State<_ProfileLoader> {
         }
         final profile = snap.data;
         if (profile == null) return ProfileSetupScreen(onCreated: _reload);
-        return profile.isTeacher
-            ? TeacherHomeScreen(profile: profile)
-            : StudentHomeScreen(profile: profile);
+        return switch (profile.role) {
+          Role.admin => AdminHomeScreen(profile: profile),
+          Role.teacher => TeacherHomeScreen(profile: profile),
+          Role.student => StudentHomeScreen(profile: profile),
+        };
       },
     );
   }

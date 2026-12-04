@@ -11,6 +11,15 @@ from uuid import UUID
 class Role(StrEnum):
     TEACHER = "teacher"
     STUDENT = "student"
+    ADMIN = "admin"
+
+
+class AuthMethod(StrEnum):
+    """How the student unlocked the signing key. Informational, not signed."""
+
+    BIOMETRIC = "biometric"
+    DEVICE_CREDENTIAL = "device_credential"
+    NONE = "none"
 
 
 class AttendanceStatus(StrEnum):
@@ -113,6 +122,7 @@ class Attendance:
     relay_hop: int = 0
     relayed_by: UUID | None = None
     relay_ref: str | None = None
+    auth_method: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -145,6 +155,7 @@ class RosterRow:
     relayed_by_name: str | None = None
     correction_reason: str | None = None
     stats: AttendanceStats = AttendanceStats(0, 0)
+    auth_method: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -168,6 +179,7 @@ class HistoryRow:
     relay_hop: int
     relayed_by_name: str | None
     correction_reason: str | None
+    auth_method: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

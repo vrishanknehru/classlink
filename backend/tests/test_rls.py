@@ -77,7 +77,7 @@ def test_challenges_and_audit_log_are_not_readable_by_clients(
 ) -> None:
     for who in (populated.student.id, populated.teacher.id):
         with as_user(migrated_url, who) as c:
-            for table in ("challenges", "audit_events"):
+            for table in ("challenges", "audit_events", "evaluation_runs"):
                 with pytest.raises(psycopg.errors.InsufficientPrivilege):
                     c.execute(f"select * from {table}")  # noqa: S608
 

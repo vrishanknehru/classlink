@@ -366,6 +366,8 @@ class _RosterTile extends StatelessWidget {
       if (row.rollNumber != null) row.rollNumber!,
       if (via.isNotEmpty) via,
       if (!row.isManual && row.medianRssi != null) '${row.medianRssi} dBm',
+      if (authMethodLabel(row.authMethod).isNotEmpty)
+        authMethodLabel(row.authMethod),
     ].join(' · ');
     return ListTile(
       leading: presenceIcon(context, row.isPresent),

@@ -62,6 +62,13 @@ flutter {
     source = "../.."
 }
 
+dependencies {
+    // BiometricPrompt for the fingerprint / face / screen lock check before
+    // the attendance key signs. AppCompat themes the prompt on Android 9.
+    implementation("androidx.biometric:biometric:1.1.0")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

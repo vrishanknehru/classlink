@@ -25,6 +25,7 @@ from app.security import (
     current_user,
     get_db,
     get_settings,
+    is_admin_email,
     require_student,
     require_teacher,
 )
@@ -51,12 +52,18 @@ def create_profile(
     db: Db,
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> ProfileOut:
-    """Create the caller's profile. The teacher role comes only from the server allowlist."""
+    """Create the caller's profile. Teacher and admin roles come only from server allowlists
+    or from an admin."""
     existing = db.get_profile(user.id)
     if existing is not None:
         return _profile_out(existing)
     allowlist = {e.lower() for e in settings.teacher_emails}
-    role = Role.TEACHER if user.email and user.email in allowlist else Role.STUDENT
+    if is_admin_email(settings, user.email):
+        role = Role.ADMIN
+    elif user.email and user.email in allowlist:
+        role = Role.TEACHER
+    else:
+        role = Role.STUDENT
     if role is Role.STUDENT and not body.roll_number:
         raise HTTPException(422, detail="roll_number_required")
     profile = Profile(user.id, role, body.full_name.strip(), body.roll_number, user.email)

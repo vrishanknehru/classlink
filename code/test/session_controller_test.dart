@@ -135,6 +135,43 @@ void main() {
     expect(c.roomCode, isNotNull);
   });
 
+  test('reports advertising start once the radio is on', () async {
+    final server = FakeServer({
+      ..._liveRoutes('s-1'),
+      'POST /v1/sessions/s-1/advertising-started': () =>
+          _json({'advertising_started_at': '2026-11-26T09:00:01Z'}),
+    });
+    final c = controllerFor(server);
+    await c.begin();
+    await Future<void>.delayed(Duration.zero);
+    expect(
+      server.calls.where((k) => k.endsWith('/advertising-started')),
+      hasLength(1),
+    );
+  });
+
+  test('a failed radio never reports advertising start', () async {
+    radio = FakeBroadcaster(fails: true);
+    final server = FakeServer(_liveRoutes('s-1'));
+    final c = controllerFor(server);
+    await c.begin();
+    expect(c.phase, SessionPhase.failed);
+    expect(
+      server.calls.any((k) => k.endsWith('/advertising-started')),
+      isFalse,
+    );
+  });
+
+  test('a missed advertising report does not stop the session', () async {
+    // Not routed: the fake server answers 500.
+    final server = FakeServer(_liveRoutes('s-1'));
+    final c = controllerFor(server);
+    await c.begin();
+    await Future<void>.delayed(Duration.zero);
+    expect(c.phase, SessionPhase.live);
+    expect(c.error, isNull);
+  });
+
   test(
     'roster lists present students first, then by roll number or name',
     () async {

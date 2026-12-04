@@ -1,0 +1,81 @@
+run_id,timestamp_utc,scenario,expected,result,http_status,latency_ms,correct,notes
+1,2026-12-04T07:08:41.846002+00:00,duplicate,duplicate,duplicate,409,3,true,
+2,2026-12-04T07:08:41.852574+00:00,duplicate,duplicate,duplicate,409,3,true,
+3,2026-12-04T07:08:41.859218+00:00,duplicate,duplicate,duplicate,409,3,true,
+4,2026-12-04T07:08:41.865783+00:00,duplicate,duplicate,duplicate,409,3,true,
+5,2026-12-04T07:08:41.872877+00:00,duplicate,duplicate,duplicate,409,3,true,
+6,2026-12-04T07:08:41.879584+00:00,duplicate,duplicate,duplicate,409,3,true,
+7,2026-12-04T07:08:41.886235+00:00,duplicate,duplicate,duplicate,409,3,true,
+8,2026-12-04T07:08:41.892871+00:00,duplicate,duplicate,duplicate,409,3,true,
+9,2026-12-04T07:08:41.899622+00:00,duplicate,duplicate,duplicate,409,3,true,
+10,2026-12-04T07:08:41.912311+00:00,duplicate,duplicate,duplicate,409,8,true,
+11,2026-12-04T07:08:41.918805+00:00,duplicate,duplicate,duplicate,409,2,true,
+12,2026-12-04T07:08:41.925572+00:00,duplicate,duplicate,duplicate,409,3,true,
+13,2026-12-04T07:08:41.932328+00:00,duplicate,duplicate,duplicate,409,3,true,
+14,2026-12-04T07:08:41.938902+00:00,duplicate,duplicate,duplicate,409,3,true,
+15,2026-12-04T07:08:41.945432+00:00,duplicate,duplicate,duplicate,409,3,true,
+16,2026-12-04T07:08:41.951924+00:00,duplicate,duplicate,duplicate,409,3,true,
+17,2026-12-04T07:08:41.958654+00:00,duplicate,duplicate,duplicate,409,3,true,
+18,2026-12-04T07:08:41.965288+00:00,duplicate,duplicate,duplicate,409,3,true,
+19,2026-12-04T07:08:41.971797+00:00,duplicate,duplicate,duplicate,409,3,true,
+20,2026-12-04T07:08:41.978215+00:00,duplicate,duplicate,duplicate,409,2,true,
+21,2026-12-04T07:08:41.981861+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+22,2026-12-04T07:08:41.985626+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+23,2026-12-04T07:08:41.989385+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+24,2026-12-04T07:08:41.993142+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+25,2026-12-04T07:08:41.996881+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+26,2026-12-04T07:08:42.000742+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+27,2026-12-04T07:08:42.004474+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+28,2026-12-04T07:08:42.008149+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+29,2026-12-04T07:08:42.011799+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+30,2026-12-04T07:08:42.015559+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+31,2026-12-04T07:08:42.019253+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+32,2026-12-04T07:08:42.022948+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+33,2026-12-04T07:08:42.026527+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+34,2026-12-04T07:08:42.030068+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+35,2026-12-04T07:08:42.033724+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+36,2026-12-04T07:08:42.037333+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+37,2026-12-04T07:08:42.040937+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+38,2026-12-04T07:08:42.044520+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+39,2026-12-04T07:08:42.048304+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+40,2026-12-04T07:08:42.052082+00:00,expired_token,token_expired,token_expired,409,2,true,token 45 s old
+41,2026-12-04T07:08:42.066263+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+42,2026-12-04T07:08:42.073554+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+43,2026-12-04T07:08:42.080160+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+44,2026-12-04T07:08:42.086591+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+45,2026-12-04T07:08:42.092811+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+46,2026-12-04T07:08:42.098966+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+47,2026-12-04T07:08:42.104996+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+48,2026-12-04T07:08:42.111097+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+49,2026-12-04T07:08:42.117059+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+50,2026-12-04T07:08:42.122945+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+51,2026-12-04T07:08:42.128880+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+52,2026-12-04T07:08:42.134726+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+53,2026-12-04T07:08:42.140494+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+54,2026-12-04T07:08:42.146027+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+55,2026-12-04T07:08:42.151740+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+56,2026-12-04T07:08:42.157681+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+57,2026-12-04T07:08:42.163467+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+58,2026-12-04T07:08:42.169717+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+59,2026-12-04T07:08:42.175663+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+60,2026-12-04T07:08:42.181367+00:00,expired_challenge,challenge_expired,challenge_expired,409,2,true,challenge 121 s old
+61,2026-12-04T07:08:42.187343+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+62,2026-12-04T07:08:42.193301+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+63,2026-12-04T07:08:42.199669+00:00,unbound_device,bad_signature,bad_signature,409,3,true,fresh unregistered key
+64,2026-12-04T07:08:42.205596+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+65,2026-12-04T07:08:42.211536+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+66,2026-12-04T07:08:42.217513+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+67,2026-12-04T07:08:42.223654+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+68,2026-12-04T07:08:42.229814+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+69,2026-12-04T07:08:42.235864+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+70,2026-12-04T07:08:42.245898+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+71,2026-12-04T07:08:42.251716+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+72,2026-12-04T07:08:42.257412+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+73,2026-12-04T07:08:42.263362+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+74,2026-12-04T07:08:42.269303+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+75,2026-12-04T07:08:42.275154+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+76,2026-12-04T07:08:42.281052+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+77,2026-12-04T07:08:42.287644+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+78,2026-12-04T07:08:42.293608+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+79,2026-12-04T07:08:42.299540+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key
+80,2026-12-04T07:08:42.305410+00:00,unbound_device,bad_signature,bad_signature,409,2,true,fresh unregistered key

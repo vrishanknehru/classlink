@@ -3,7 +3,7 @@ library;
 
 DateTime? _time(Object? v) => v == null ? null : DateTime.parse(v as String);
 
-enum Role { teacher, student }
+enum Role { teacher, student, admin }
 
 class Profile {
   final String id;
@@ -21,10 +21,15 @@ class Profile {
   });
 
   bool get isTeacher => role == Role.teacher;
+  bool get isAdmin => role == Role.admin;
 
   factory Profile.fromJson(Map<String, dynamic> j) => Profile(
     id: j['id'] as String,
-    role: j['role'] == 'teacher' ? Role.teacher : Role.student,
+    role: switch (j['role']) {
+      'teacher' => Role.teacher,
+      'admin' => Role.admin,
+      _ => Role.student,
+    },
     fullName: j['full_name'] as String,
     rollNumber: j['roll_number'] as String?,
     email: j['email'] as String?,
@@ -151,6 +156,10 @@ class AttendanceRecord {
   final String? relayedByName;
   final String? correctionReason;
 
+  /// biometric, device_credential or none; null for manual marks and
+  /// records made before local authentication existed.
+  final String? authMethod;
+
   const AttendanceRecord({
     required this.sessionId,
     required this.studentId,
@@ -161,6 +170,7 @@ class AttendanceRecord {
     this.relayHop = 0,
     this.relayedByName,
     this.correctionReason,
+    this.authMethod,
   });
 
   bool get viaRelay => relayHop > 0;
@@ -175,6 +185,7 @@ class AttendanceRecord {
     relayHop: j['relay_hop'] as int? ?? 0,
     relayedByName: j['relayed_by_name'] as String?,
     correctionReason: j['correction_reason'] as String?,
+    authMethod: j['auth_method'] as String?,
   );
 }
 
@@ -225,6 +236,7 @@ class RosterRow {
   final int relayHop;
   final String? relayedByName;
   final String? correctionReason;
+  final String? authMethod;
   final AttendanceStats stats;
 
   const RosterRow({
@@ -238,6 +250,7 @@ class RosterRow {
     this.relayHop = 0,
     this.relayedByName,
     this.correctionReason,
+    this.authMethod,
     this.stats = AttendanceStats.empty,
   });
 
@@ -256,6 +269,7 @@ class RosterRow {
     relayHop: j['relay_hop'] as int? ?? 0,
     relayedByName: j['relayed_by_name'] as String?,
     correctionReason: j['correction_reason'] as String?,
+    authMethod: j['auth_method'] as String?,
     stats: AttendanceStats.fromJson(j),
   );
 }
@@ -294,6 +308,7 @@ class HistoryRow {
   final int relayHop;
   final String? relayedByName;
   final String? correctionReason;
+  final String? authMethod;
 
   const HistoryRow({
     required this.sessionId,
@@ -305,6 +320,7 @@ class HistoryRow {
     required this.relayHop,
     required this.relayedByName,
     required this.correctionReason,
+    this.authMethod,
   });
 
   bool get isPresent => status == 'present';
@@ -321,6 +337,7 @@ class HistoryRow {
     relayHop: j['relay_hop'] as int? ?? 0,
     relayedByName: j['relayed_by_name'] as String?,
     correctionReason: j['correction_reason'] as String?,
+    authMethod: j['auth_method'] as String?,
   );
 }
 
@@ -388,4 +405,35 @@ class ClassroomAttendance {
             .map(HistoryRow.fromJson)
             .toList(),
       );
+}
+
+/// One entry in the system audit log, as shown to admins.
+class AuditEvent {
+  final int id;
+  final String action;
+  final String? actorName;
+  final String subjectType;
+  final String subjectId;
+  final Map<String, dynamic> details;
+  final DateTime createdAt;
+
+  const AuditEvent({
+    required this.id,
+    required this.action,
+    required this.actorName,
+    required this.subjectType,
+    required this.subjectId,
+    required this.details,
+    required this.createdAt,
+  });
+
+  factory AuditEvent.fromJson(Map<String, dynamic> j) => AuditEvent(
+    id: j['id'] as int,
+    action: j['action'] as String,
+    actorName: j['actor_name'] as String?,
+    subjectType: j['subject_type'] as String,
+    subjectId: j['subject_id'] as String,
+    details: (j['details'] as Map?)?.cast<String, dynamic>() ?? const {},
+    createdAt: _time(j['created_at'])!,
+  );
 }

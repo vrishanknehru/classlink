@@ -166,6 +166,7 @@ def submit_claim(body: ClaimIn, student: Student, db: Db, cfg: Cfg, now: Now) ->
             observed_at=body.observed_at,
             now=now,
             relayed_by=relayed_by,
+            auth_method=body.auth_method.value if body.auth_method else None,
         )
     except DuplicateAttendance:
         _reject(db, student, Reason.DUPLICATE, "claim", session.id)

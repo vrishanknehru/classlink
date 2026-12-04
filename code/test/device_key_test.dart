@@ -83,12 +83,15 @@ void main() {
     test('binding marker follows the key and the user', () async {
       final store = MemoryStore();
       final keys = DeviceKeyStore(store);
-      final key = await keys.loadOrCreate();
+      final key = (await keys.loadOrCreate()).publicKeyBase64;
       expect(await keys.isBoundFor('u1', key), isFalse);
       await keys.markBoundFor('u1', key);
       expect(await keys.isBoundFor('u1', key), isTrue);
       expect(await keys.isBoundFor('u2', key), isFalse);
-      expect(await keys.isBoundFor('u1', DeviceKey.generate()), isFalse);
+      expect(
+        await keys.isBoundFor('u1', DeviceKey.generate().publicKeyBase64),
+        isFalse,
+      );
       await keys.forgetBindingFor('u1');
       expect(await keys.isBoundFor('u1', key), isFalse);
     });

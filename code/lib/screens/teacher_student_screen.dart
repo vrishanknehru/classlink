@@ -188,6 +188,8 @@ class HistoryTile extends StatelessWidget {
         [
           row.isPresent ? 'Present' : 'Absent',
           if (via.isNotEmpty) via,
+          if (authMethodLabel(row.authMethod).isNotEmpty)
+            authMethodLabel(row.authMethod),
         ].join(' · '),
       ),
       trailing: onTap == null ? null : const Icon(Icons.edit_outlined),

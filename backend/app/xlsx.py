@@ -68,6 +68,15 @@ def marked_via(
     return "Direct"
 
 
+def auth_label(method: str | None) -> str:
+    """How the student unlocked the signing key, in words."""
+    return {
+        "biometric": "Fingerprint or face",
+        "device_credential": "Screen lock",
+        "none": "Not verified (dev build)",
+    }.get(method or "", "")
+
+
 def _utc(ts: datetime | None) -> str:
     return ts.strftime("%Y-%m-%d %H:%M UTC") if ts else ""
 
@@ -132,7 +141,7 @@ def session_workbook(classroom: Classroom, session: Session, roster: Sequence[Ro
     ws.title = "Attendance"
     _header(ws, [
         "Classroom", "Session Start", "Roll Number", "Name", "Status", "Marked Via",
-        "Median RSSI (dBm)", "Recorded At", "Attendance %",
+        "Median RSSI (dBm)", "Recorded At", "Verified With", "Attendance %",
     ])  # fmt: skip
     for r in roster:
         pct = r.stats.percent
@@ -146,6 +155,7 @@ def session_workbook(classroom: Classroom, session: Session, roster: Sequence[Ro
                                  r.correction_reason)),
             r.median_rssi if r.median_rssi is not None else "",
             _utc(r.recorded_at),
+            auth_label(r.auth_method),
             pct if pct is not None else "",
         ])  # fmt: skip
         _fill_row(ws, band_fill(pct))

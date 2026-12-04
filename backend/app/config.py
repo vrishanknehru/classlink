@@ -35,6 +35,8 @@ class Settings(BaseSettings):
 
     # Accounts that receive the teacher role when they create a profile.
     teacher_emails: list[str] = Field(default_factory=list)
+    # Accounts that are admin. They assign the teacher and student roles.
+    admin_emails: list[str] = Field(default_factory=list)
     cors_origins: list[str] = Field(default_factory=list)
 
     @model_validator(mode="after")

@@ -168,6 +168,7 @@ def settings(migrated_url: str) -> Settings:
         jwt_secret=JWT_SECRET,
         token_hmac_secret=HMAC_SECRET,
         teacher_emails=["teacher@example.edu", "other@example.edu"],
+        admin_emails=["admin@example.edu"],
     )
 
 

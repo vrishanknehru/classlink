@@ -116,13 +116,14 @@ class DeviceKeyStore {
     return _cached = key;
   }
 
-  /// Whether the server already holds [key] for [userId]. The marker stores
-  /// the public key itself, so a new key on this phone reads as unbound.
-  Future<bool> isBoundFor(String userId, DeviceKey key) async =>
-      (await _store.read('$_boundPrefix$userId')) == key.publicKeyBase64;
+  /// Whether the server already holds [publicKey] for [userId]. The marker
+  /// stores the public key itself, so a new key on this phone (for example
+  /// the move to the hardware key) reads as unbound and the app rebinds.
+  Future<bool> isBoundFor(String userId, String publicKey) async =>
+      (await _store.read('$_boundPrefix$userId')) == publicKey;
 
-  Future<void> markBoundFor(String userId, DeviceKey key) =>
-      _store.write('$_boundPrefix$userId', key.publicKeyBase64);
+  Future<void> markBoundFor(String userId, String publicKey) =>
+      _store.write('$_boundPrefix$userId', publicKey);
 
   Future<void> forgetBindingFor(String userId) =>
       _store.delete('$_boundPrefix$userId');

@@ -12,6 +12,7 @@ from app.domain import (
     AttendanceSource,
     AttendanceStats,
     AttendanceStatus,
+    AuthMethod,
     HistoryRow,
     PastSession,
     Reason,
@@ -111,6 +112,8 @@ class ClaimIn(BaseModel):
     sample_count: int = Field(ge=1, le=500)
     observed_at: AwareDatetime
     signature: str = Field(min_length=1, max_length=256)
+    # Not part of the signed message: older app builds do not send it.
+    auth_method: AuthMethod | None = None
 
 
 class AttendanceOut(BaseModel):
@@ -123,6 +126,7 @@ class AttendanceOut(BaseModel):
     relay_hop: int = 0
     relayed_by_name: str | None = None
     correction_reason: str | None = None
+    auth_method: str | None = None
 
 
 class ClaimOut(BaseModel):
@@ -156,6 +160,7 @@ class RosterRowOut(StatsFields):
     relay_hop: int
     relayed_by_name: str | None
     correction_reason: str | None
+    auth_method: str | None = None
 
 
 class StudentStatsOut(StatsFields):
@@ -174,6 +179,7 @@ class HistoryRowOut(BaseModel):
     relay_hop: int
     relayed_by_name: str | None
     correction_reason: str | None
+    auth_method: str | None = None
 
 
 class StudentReportOut(BaseModel):
@@ -219,6 +225,7 @@ def attendance_out(a: Attendance, relayed_by_name: str | None = None) -> Attenda
         relay_hop=a.relay_hop,
         relayed_by_name=relayed_by_name,
         correction_reason=a.correction_reason,
+        auth_method=a.auth_method,
     )
 
 
@@ -234,6 +241,7 @@ def roster_row_out(r: RosterRow) -> RosterRowOut:
         relay_hop=r.relay_hop,
         relayed_by_name=r.relayed_by_name,
         correction_reason=r.correction_reason,
+        auth_method=r.auth_method,
         **_stats(r.stats),
     )
 
@@ -258,6 +266,7 @@ def history_row_out(h: HistoryRow) -> HistoryRowOut:
         relay_hop=h.relay_hop,
         relayed_by_name=h.relayed_by_name,
         correction_reason=h.correction_reason,
+        auth_method=h.auth_method,
     )
 
 
@@ -266,3 +275,59 @@ def past_session_out(p: PastSession) -> PastSessionOut:
         id=p.id, started_at=p.started_at, ended_at=p.ended_at, present=p.present,
         enrolled=p.enrolled,
     )  # fmt: skip
+
+
+# --- admin --------------------------------------------------------------------
+
+
+class RoleIn(BaseModel):
+    role: Literal[Role.TEACHER, Role.STUDENT]
+    roll_number: str | None = Field(default=None, min_length=1, max_length=32)
+
+
+class AuditEventOut(BaseModel):
+    id: int
+    action: str
+    actor_id: UUID | None
+    actor_name: str | None
+    subject_type: str
+    subject_id: str
+    details: dict[str, object] | None
+    created_at: AwareDatetime
+
+
+# --- evaluation ---------------------------------------------------------------
+
+Position = Literal["front", "middle", "back", "door", "corridor", "adjacent_room"]
+
+
+class AdvertisingStartedOut(BaseModel):
+    advertising_started_at: AwareDatetime
+
+
+class EvaluationRunIn(BaseModel):
+    """One labelled check in attempt, measured on the student phone."""
+
+    session_id: UUID
+    app_build: str | None = Field(default=None, max_length=64)
+    phone_model: str | None = Field(default=None, max_length=100)
+    os_version: str | None = Field(default=None, max_length=64)
+    room_label: str = Field(min_length=1, max_length=64)
+    position_label: Position
+    expected: Literal["accept", "reject"]
+    result: str = Field(min_length=1, max_length=64)
+    scan_started_at: AwareDatetime
+    first_packet_at: AwareDatetime | None = None
+    scan_to_packet_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    challenge_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    claim_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    completion_ms: int | None = Field(default=None, ge=0, le=3_600_000)
+    median_rssi: int | None = Field(default=None, ge=-127, le=0)
+    sample_count: int | None = Field(default=None, ge=0, le=500)
+    via_relay: bool = False
+    auth_method: AuthMethod | None = None
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class EvaluationRunOut(BaseModel):
+    id: UUID

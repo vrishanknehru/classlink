@@ -3,10 +3,12 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import 'api/api_client.dart';
+import 'attendance/evaluation.dart';
 import 'attendance/relay_controller.dart';
 import 'auth/auth_service.dart';
 import 'config.dart';
 import 'crypto/device_key.dart';
+import 'crypto/device_key_service.dart';
 import 'util/secure_store.dart';
 
 /// Everything the screens share, built once at start up.
@@ -17,18 +19,24 @@ class AppServices {
   final ClassLinkApi api;
   final DeviceKeyStore keys;
 
+  /// Signs attendance claims. Hardware backed with local authentication on
+  /// Android and iOS.
+  final DeviceKeyService deviceKey;
+
   AppServices({
     required this.config,
     required this.store,
     required this.auth,
     required this.api,
     required this.keys,
+    required this.deviceKey,
   });
 
   factory AppServices.create({AppConfig? config, SecureStore? store}) {
     final cfg = config ?? AppConfig.fromEnvironment();
     final st = store ?? PlatformSecureStore();
     final auth = AuthService(cfg, st);
+    final keys = DeviceKeyStore(st);
     return AppServices(
       config: cfg,
       store: st,
@@ -37,21 +45,25 @@ class AppServices {
         baseUrl: cfg.apiBaseUrl,
         tokenProvider: auth.validAccessToken,
       ),
-      keys: DeviceKeyStore(st),
+      keys: keys,
+      deviceKey: DeviceKeyService.forPlatform(keys),
     );
   }
 
   /// Students: make sure the server holds this phone's public key. Binding
   /// a new key revokes the old one, so a student has one phone at a time.
   Future<void> ensureDeviceBound(String userId) async {
-    final key = await keys.loadOrCreate();
-    if (await keys.isBoundFor(userId, key)) return;
+    final publicKey = await deviceKey.publicKeyBase64();
+    if (await keys.isBoundFor(userId, publicKey)) return;
     await api.bindDevice(
-      publicKeyBase64: key.publicKeyBase64,
+      publicKeyBase64: publicKey,
       label: '${Platform.operatingSystem} phone',
     );
-    await keys.markBoundFor(userId, key);
+    await keys.markBoundFor(userId, publicKey);
   }
+
+  /// The evaluation switch and labels on the check in screen.
+  final EvaluationSettings evaluation = EvaluationSettings();
 
   /// The relay this phone runs after a direct check in. Held here rather
   /// than in a screen so it outlives navigation and sign out.

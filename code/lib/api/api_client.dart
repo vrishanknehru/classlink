@@ -83,6 +83,14 @@ String friendlyMessage(String code) {
       return 'That classmate\'s phone can no longer relay. Move nearer the teacher.';
     case 'student_not_found':
       return 'That student is not in this classroom.';
+    case 'admin_only':
+      return 'Only admins can do that.';
+    case 'cannot_change_own_role':
+      return 'You cannot change your own role.';
+    case 'cannot_change_admin':
+      return 'Admin accounts are set on the server, not here.';
+    case 'user_not_found':
+      return 'That account no longer exists.';
     case 'invalid_public_key':
       return 'The server rejected this phone\'s key.';
     default:
@@ -251,6 +259,7 @@ class ClassLinkApi {
     required int sampleCount,
     required DateTime observedAt,
     required String signatureBase64,
+    required String authMethod,
   }) async => ClaimResult.fromJson(
     await _send('POST', '/v1/attendance/claim', {
       'nonce': nonce,
@@ -263,8 +272,58 @@ class ClassLinkApi {
         isUtc: true,
       ).toIso8601String(),
       'signature': signatureBase64,
+      'auth_method': authMethod,
     }),
   );
+
+  // Admin.
+
+  /// Up to 50 accounts whose name, email or roll number contains [query].
+  Future<List<Profile>> searchUsers(String query) async {
+    final q = Uri.encodeQueryComponent(query.trim());
+    return (await _getList('/v1/admin/users${q.isEmpty ? '' : '?q=$q'}'))
+        .map(Profile.fromJson)
+        .toList();
+  }
+
+  /// Make an account a teacher or a student. Students need a roll number.
+  Future<Profile> setRole(
+    String userId,
+    Role role, {
+    String? rollNumber,
+  }) async => Profile.fromJson(
+    await _send('PUT', '/v1/admin/users/$userId/role', {
+      'role': role.name,
+      if (rollNumber != null && rollNumber.trim().isNotEmpty)
+        'roll_number': rollNumber.trim(),
+    }),
+  );
+
+  Future<List<AuditEvent>> auditEvents({int limit = 100}) async =>
+      (await _getList('/v1/admin/audit?limit=$limit'))
+          .map(AuditEvent.fromJson)
+          .toList();
+
+  // Evaluation.
+
+  /// Tell the server when this phone actually started advertising. Only the
+  /// first report counts; discovery latency is measured from it.
+  Future<void> advertisingStarted(String sessionId) async {
+    await _send(
+      'POST',
+      '/v1/sessions/$sessionId/advertising-started',
+      const {},
+    );
+  }
+
+  /// Store one labelled evaluation attempt (student, evaluation switch on).
+  Future<void> addEvaluationRun(Map<String, Object?> run) async {
+    await _send('POST', '/v1/evaluation/runs', run);
+  }
+
+  /// Evaluation runs for the teacher's sessions (all sessions for admins).
+  Future<String> evaluationCsv() async =>
+      utf8.decode((await _raw('GET', '/v1/evaluation/runs.csv')).bodyBytes);
 
   // Plumbing.
 

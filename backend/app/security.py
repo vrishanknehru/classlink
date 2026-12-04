@@ -73,13 +73,23 @@ def current_user(
     return AuthUser(id=user_id, email=email.lower() if isinstance(email, str) else None)
 
 
+def is_admin_email(settings: Settings, email: str | None) -> bool:
+    return email is not None and email in {e.lower() for e in settings.admin_emails}
+
+
 def current_profile(
     user: Annotated[AuthUser, Depends(current_user)],
     db: Annotated[Database, Depends(get_db)],
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> Profile:
     profile = db.get_profile(user.id)
     if profile is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="profile_required")
+    if profile.role is not Role.ADMIN and is_admin_email(settings, user.email):
+        # An account added to CLASSLINK_ADMIN_EMAILS after sign up.
+        promoted = db.set_role(profile.id, Role.ADMIN, None, actor_id=None)
+        assert promoted is not None
+        profile = promoted
     return profile
 
 
@@ -92,4 +102,16 @@ def require_teacher(profile: Annotated[Profile, Depends(current_profile)]) -> Pr
 def require_student(profile: Annotated[Profile, Depends(current_profile)]) -> Profile:
     if profile.role is not Role.STUDENT:
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail="student_only")
+    return profile
+
+
+def require_admin(profile: Annotated[Profile, Depends(current_profile)]) -> Profile:
+    if profile.role is not Role.ADMIN:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="admin_only")
+    return profile
+
+
+def require_teacher_or_admin(profile: Annotated[Profile, Depends(current_profile)]) -> Profile:
+    if profile.role not in (Role.TEACHER, Role.ADMIN):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail="teacher_only")
     return profile

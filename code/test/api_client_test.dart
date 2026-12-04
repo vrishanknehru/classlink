@@ -96,7 +96,9 @@ void main() {
       sampleCount: 5,
       observedAt: DateTime.utc(2026, 10, 15, 12, 0, 0, 900),
       signatureBase64: 'c2ln',
+      authMethod: 'biometric',
     );
+    expect(body['auth_method'], 'biometric');
     expect(body['observed_at'], '2026-10-15T12:00:00.000Z');
     expect(body['median_rssi'], -62);
     expect(body['signature'], 'c2ln');
