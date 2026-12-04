@@ -375,49 +375,6 @@ class Database(AssignmentQueries):
             _audit(conn, "session_ended", actor_id, "session", session_id)
         return _session(row)
 
-    def mark_advertising_started(self, session_id: UUID, at: datetime) -> datetime:
-        """Record the first time the teacher phone advertised. Later reports are ignored."""
-        with self._conn() as conn:
-            row = conn.execute(
-                "update sessions set advertising_started_at = "
-                "coalesce(advertising_started_at, %s) where id = %s "
-                "returning advertising_started_at",
-                (at, session_id),
-            ).fetchone()
-        assert row is not None
-        started: datetime = row["advertising_started_at"]
-        return started
-
-    # --- evaluation -------------------------------------------------------
-    def add_evaluation_run(self, session_id: UUID, student_id: UUID, run: dict[str, Any]) -> UUID:
-        columns = list(run)
-        with self._conn() as conn:
-            row = conn.execute(
-                "insert into evaluation_runs (session_id, student_id, "
-                + ", ".join(columns)
-                + ") values (%s, %s"
-                + ", %s" * len(columns)
-                + ") returning id",
-                (session_id, student_id, *run.values()),
-            ).fetchone()
-        assert row is not None
-        run_id: UUID = row["id"]
-        return run_id
-
-    def evaluation_runs(self, teacher_id: UUID | None) -> list[Row]:
-        """Runs with their session's policy, oldest first. Only the teacher's own
-        classrooms when `teacher_id` is given (admins pass None for all)."""
-        with self._conn() as conn:
-            return conn.execute(
-                "select r.*, s.alias, s.rssi_threshold_dbm, s.sample_window_seconds, "
-                "s.min_samples, s.advertising_started_at, c.name as classroom_name "
-                "from evaluation_runs r join sessions s on s.id = r.session_id "
-                "join classrooms c on c.id = s.classroom_id "
-                "where %(t)s::uuid is null or c.teacher_id = %(t)s::uuid "
-                "order by r.created_at, r.id",
-                {"t": teacher_id},
-            ).fetchall()
-
     # --- challenges -------------------------------------------------------
     def create_challenge(
         self, session_id: UUID, student_id: UUID, token_hex: str, issued_at: datetime,

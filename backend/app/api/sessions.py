@@ -15,7 +15,6 @@ from app.config import Settings
 from app.db import ActiveSessionExists, Database
 from app.domain import AttendanceStatus, Profile, Session
 from app.schemas import (
-    AdvertisingStartedOut,
     AttendanceOut,
     CorrectionIn,
     RosterRowOut,
@@ -95,22 +94,6 @@ def end_session(session_id: UUID, teacher: Teacher, db: Db) -> SessionOut:
     if ended is None:
         raise HTTPException(status.HTTP_409_CONFLICT, detail="session_already_ended")
     return _session_out(ended)
-
-
-@router.post("/{session_id}/advertising-started", response_model=AdvertisingStartedOut)
-def advertising_started(
-    session_id: UUID, teacher: Teacher, db: Db, now: Now
-) -> AdvertisingStartedOut:
-    """The teacher phone reports when it began advertising. Only the first report counts.
-
-    The evaluation measures discovery latency from this moment.
-    """
-    session = owned_session(session_id, teacher, db)
-    if not session.active:
-        raise HTTPException(status.HTTP_409_CONFLICT, detail="session_not_active")
-    return AdvertisingStartedOut(
-        advertising_started_at=db.mark_advertising_started(session.id, now)
-    )
 
 
 @router.get("/{session_id}/token", response_model=TokenOut)

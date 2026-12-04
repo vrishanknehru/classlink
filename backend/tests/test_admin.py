@@ -1,15 +1,13 @@
-"""Admin role assignment, auth_method on claims, and evaluation runs."""
+"""Admin role assignment and auth_method on claims."""
 
 from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Callable
-from datetime import timedelta
 
 import psycopg
 
-from tests.conftest import User, World
+from tests.conftest import World
 
 
 # --- admin --------------------------------------------------------------------
@@ -192,112 +190,3 @@ def test_rejected_claims_are_audited_with_their_reason(world: World, migrated_ur
     assert row is not None
     assert row[0] == world.student.id
     assert row[1] == {"reason": "rssi_below_threshold", "stage": "claim"}
-
-
-# --- evaluation ---------------------------------------------------------------
-def _run(world: World, **overrides: object) -> dict[str, object]:
-    start = world.clock.now
-    body: dict[str, object] = {
-        "session_id": world.session["id"],
-        "app_build": "1.0.0+1",
-        "phone_model": "Pixel 7",
-        "os_version": "Android 14",
-        "room_label": "LT-101",
-        "position_label": "back",
-        "expected": "accept",
-        "result": "accepted",
-        "scan_started_at": start.isoformat(),
-        "first_packet_at": (start + timedelta(milliseconds=850)).isoformat(),
-        "scan_to_packet_ms": 850,
-        "challenge_ms": 120,
-        "claim_ms": 140,
-        "completion_ms": 4300,
-        "median_rssi": -70,
-        "sample_count": 6,
-        "auth_method": "biometric",
-    }
-    body.update(overrides)
-    return body
-
-
-def test_evaluation_runs_round_trip_to_csv(client, world: World) -> None:  # type: ignore[no-untyped-def]
-    started = client.post(
-        f"/v1/sessions/{world.session['id']}/advertising-started", headers=world.teacher.headers
-    )
-    assert started.status_code == 200
-    world.clock.advance(5)
-    # A second report does not move the start.
-    again = client.post(
-        f"/v1/sessions/{world.session['id']}/advertising-started", headers=world.teacher.headers
-    )
-    assert again.json() == started.json()
-
-    resp = client.post("/v1/evaluation/runs", json=_run(world), headers=world.student.headers)
-    assert resp.status_code == 201, resp.text
-    rejected = _run(
-        world, position_label="corridor", expected="reject", result="rssi_below_threshold"
-    )
-    assert (
-        client.post("/v1/evaluation/runs", json=rejected, headers=world.student.headers).status_code
-        == 201
-    )
-
-    export = client.get("/v1/evaluation/runs.csv", headers=world.teacher.headers)
-    assert export.status_code == 200
-    rows = list(csv.DictReader(io.StringIO(export.text)))
-    assert [r["position_label"] for r in rows] == ["back", "corridor"]
-    first = rows[0]
-    assert first["student_phone"] == "Pixel 7"
-    assert first["discovery_ms"] == "5850"  # advertising start to first packet
-    assert first["scan_to_packet_ms"] == "850"
-    assert first["completion_ms"] == "4300"
-    assert first["rssi_threshold_dbm"] == str(world.session["rssi_threshold_dbm"])
-    assert rows[1]["result"] == "rssi_below_threshold"
-
-
-def test_evaluation_access_rules(client, world: World, new_user: Callable[..., User]) -> None:  # type: ignore[no-untyped-def]
-    # Teachers cannot post runs; students cannot download them.
-    assert (
-        client.post(
-            "/v1/evaluation/runs", json=_run(world), headers=world.teacher.headers
-        ).status_code
-        == 403
-    )
-    assert client.get("/v1/evaluation/runs.csv", headers=world.student.headers).status_code == 403
-    # A student not in the classroom cannot post into its session.
-    outsider = new_user("out@example.edu", "Outsider", "999")
-    assert (
-        client.post("/v1/evaluation/runs", json=_run(world), headers=outsider.headers).status_code
-        == 404
-    )
-    # Positions are a fixed list.
-    bad = _run(world, position_label="roof")
-    assert (
-        client.post("/v1/evaluation/runs", json=bad, headers=world.student.headers).status_code
-        == 422
-    )
-
-    client.post("/v1/evaluation/runs", json=_run(world), headers=world.student.headers)
-    other = new_user("other@example.edu", "Other Teacher")
-    rows = list(
-        csv.DictReader(
-            io.StringIO(client.get("/v1/evaluation/runs.csv", headers=other.headers).text)
-        )
-    )
-    assert rows == []
-    admin = new_user("admin@example.edu", "Admin")
-    rows = list(
-        csv.DictReader(
-            io.StringIO(client.get("/v1/evaluation/runs.csv", headers=admin.headers).text)
-        )
-    )
-    assert len(rows) == 1
-
-
-def test_advertising_started_is_for_the_owning_teacher(client, world: World, new_user) -> None:  # type: ignore[no-untyped-def]
-    other = new_user("other@example.edu", "Other Teacher")
-    url = f"/v1/sessions/{world.session['id']}/advertising-started"
-    assert client.post(url, headers=other.headers).status_code == 404
-    assert client.post(url, headers=world.student.headers).status_code == 403
-    world.end_session()
-    assert client.post(url, headers=world.teacher.headers).status_code == 409

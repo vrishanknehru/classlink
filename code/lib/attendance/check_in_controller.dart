@@ -11,27 +11,6 @@ import '../ble/ble_constants.dart';
 import '../crypto/device_key_service.dart';
 import '../util/rssi_math.dart';
 
-/// Timings and outcome of one check in attempt, for evaluation runs.
-/// Times are UTC; durations come from a monotonic stopwatch on this phone.
-class CheckInMetrics {
-  final DateTime scanStartedAt;
-  DateTime? firstPacketAt;
-  int? scanToPacketMs;
-  int? challengeMs;
-  int? claimMs;
-  int? completionMs;
-
-  /// The session the server resolved the token to (null if never reached).
-  String? sessionId;
-
-  /// `accepted`, a server reason code such as `rssi_below_threshold`, or a
-  /// phone side code such as `no_signal`.
-  String? result;
-  int? sampleCount;
-
-  CheckInMetrics(this.scanStartedAt);
-}
-
 enum CheckInStep {
   idle,
   searching,
@@ -66,13 +45,6 @@ class CheckInController extends ChangeNotifier {
   /// How the student authenticated for the last signed claim.
   String? _authMethod;
   String? get authMethod => _authMethod;
-
-  CheckInMetrics? _metrics;
-
-  /// Measurements of the last attempt. Complete once [step] is done or
-  /// failed; [CheckInMetrics.result] stays null for a cancelled attempt.
-  CheckInMetrics? get metrics => _metrics;
-  final Stopwatch _watch = Stopwatch();
 
   CheckInStep _step = CheckInStep.idle;
   CheckInStep get step => _step;
@@ -139,10 +111,6 @@ class CheckInController extends ChangeNotifier {
     _viaRelay = false;
     _sessionId = null;
     _authMethod = null;
-    _metrics = CheckInMetrics(DateTime.now().toUtc());
-    _watch
-      ..reset()
-      ..start();
     _set(CheckInStep.searching);
     _stateSub ??= _central.stateChanged.listen((event) async {
       if (event.state == BluetoothLowEnergyState.unauthorized &&
@@ -161,11 +129,7 @@ class CheckInController extends ChangeNotifier {
         final token = await _readToken(source);
         _roomCode = roomCodeOf(token);
         _set(CheckInStep.verifying);
-        final sent = _watch.elapsedMilliseconds;
         final challenge = await _cancellable(api.challenge(bytesToHex(token)));
-        _metrics!
-          ..challengeMs = _watch.elapsedMilliseconds - sent
-          ..sessionId = challenge.sessionId;
         _threshold = challenge.rssiThresholdDbm;
         final outcome = await _measureAndClaim(source, token, challenge);
         if (outcome == _Outcome.done) return;
@@ -215,12 +179,6 @@ class CheckInController extends ChangeNotifier {
       seen[id] = event.peripheral;
       if (_isRelay(event)) relays.add(id);
       samples.putIfAbsent(id, () => []).add(event.rssi);
-      final m = _metrics;
-      if (m != null && m.firstPacketAt == null) {
-        m
-          ..firstPacketAt = DateTime.now().toUtc()
-          ..scanToPacketMs = _watch.elapsedMilliseconds;
-      }
       if (!firstSighting.isCompleted) firstSighting.complete();
     });
     try {
@@ -412,12 +370,10 @@ class CheckInController extends ChangeNotifier {
       throw _CheckInError(e.message, 'auth_${e.code}');
     }
     _authMethod = signed.authMethod;
-    _metrics?.sampleCount = sampleCount;
     _set(CheckInStep.submitting);
     // The server answers a repeated claim from its stored record, so a
     // network failure is safe to retry with the exact same body.
     for (var tryNo = 0; ; tryNo++) {
-      final sent = _watch.elapsedMilliseconds;
       try {
         _result = await api.claim(
           nonce: challenge.nonce,
@@ -428,13 +384,10 @@ class CheckInController extends ChangeNotifier {
           signatureBase64: signed.signatureBase64,
           authMethod: signed.authMethod,
         );
-        _metrics?.claimMs = _watch.elapsedMilliseconds - sent;
         _sessionId = challenge.sessionId;
-        _finishMetrics('accepted');
         _set(CheckInStep.done);
         return;
       } on ApiException catch (e) {
-        _metrics?.claimMs = _watch.elapsedMilliseconds - sent;
         if (!e.isNetwork || tryNo >= 2) rethrow;
         await Future<void>.delayed(Duration(seconds: 1 + tryNo));
       }
@@ -477,16 +430,7 @@ class CheckInController extends ChangeNotifier {
 
   void _fail(String message, String code) {
     _error = message;
-    _finishMetrics(code);
     _set(CheckInStep.failed);
-  }
-
-  void _finishMetrics(String result) {
-    if (_cancelled) return;
-    _watch.stop();
-    _metrics
-      ?..result = result
-      ..completionMs = _watch.elapsedMilliseconds;
   }
 
   void _set(CheckInStep step) {
@@ -529,7 +473,7 @@ class _Cancelled implements Exception {
 class _CheckInError implements Exception {
   final String message;
 
-  /// Phone side reason, recorded in evaluation runs.
+  /// Phone side reason code, for example `no_signal`.
   final String code;
   const _CheckInError(this.message, this.code);
 }

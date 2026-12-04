@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../api/api_client.dart';
 import '../app_services.dart';
 import '../attendance/check_in_controller.dart';
-import '../attendance/evaluation.dart';
 import '../attendance/relay_controller.dart';
 import '../util/permissions.dart';
 import 'brand.dart';
@@ -21,29 +19,22 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
   RelayController? _relay;
   String? _permissionError;
 
-  /// The attempt whose evaluation run was already sent, and what happened.
-  CheckInMetrics? _recorded;
-  String? _evalStatus;
-
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_controller == null) {
       final services = AppScope.of(context);
-      _controller =
-          CheckInController(api: services.api, keys: services.deviceKey)
-            ..addListener(_maybeStartRelay)
-            ..addListener(_maybeRecordEvaluation);
-      // With the evaluation switch on, let the tester check the labels
-      // before the clock starts.
-      if (!services.evaluation.enabled) _start();
+      _controller = CheckInController(
+        api: services.api,
+        keys: services.deviceKey,
+      )..addListener(_maybeStartRelay);
+      _start();
     }
   }
 
   @override
   void dispose() {
     _controller?.removeListener(_maybeStartRelay);
-    _controller?.removeListener(_maybeRecordEvaluation);
     _controller?.dispose();
     // The relay is not disposed here: it belongs to AppServices and keeps
     // running after this screen closes.
@@ -69,43 +60,7 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
     });
   }
 
-  /// With the evaluation switch on, send the finished attempt's timings and
-  /// outcome, accepted or not, so false rejects are counted too.
-  Future<void> _maybeRecordEvaluation() async {
-    final c = _controller!;
-    final services = AppScope.of(context);
-    final metrics = c.metrics;
-    if (!services.evaluation.enabled ||
-        (c.step != CheckInStep.done && c.step != CheckInStep.failed) ||
-        metrics == null ||
-        identical(metrics, _recorded)) {
-      return;
-    }
-    _recorded = metrics;
-    final body = evaluationRunBody(
-      metrics: metrics,
-      labels: services.evaluation,
-      phone: await PhoneInfo.load(),
-      medianRssi: c.lastMedianRssi,
-      viaRelay: c.viaRelay,
-      authMethod: c.authMethod,
-    );
-    String status;
-    if (body == null) {
-      status = 'Evaluation run not saved: no session was reached.';
-    } else {
-      try {
-        await services.api.addEvaluationRun(body);
-        status = 'Evaluation run saved (${metrics.result}).';
-      } on ApiException catch (e) {
-        status = 'Evaluation run not saved: ${e.message}';
-      }
-    }
-    if (mounted) setState(() => _evalStatus = status);
-  }
-
   Future<void> _start() async {
-    setState(() => _evalStatus = null);
     final outcome = await BlePermissions.requestForStudent();
     if (!mounted) return;
     if (outcome != PermissionOutcome.granted) {
@@ -249,12 +204,6 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
                       _RelayCard(relay: _relay!),
                     ],
                     const SizedBox(height: 16),
-                    _EvaluationCard(
-                      settings: AppScope.of(context).evaluation,
-                      locked: c.isBusy,
-                      status: _evalStatus,
-                    ),
-                    const SizedBox(height: 16),
                     if (c.isBusy)
                       OutlinedButton(
                         onPressed: c.cancel,
@@ -266,14 +215,9 @@ class _StudentCheckInScreenState extends State<StudentCheckInScreen> {
                         child: const Text('Done'),
                       )
                     else
-                      ListenableBuilder(
-                        listenable: AppScope.of(context).evaluation,
-                        builder: (context, _) => FilledButton(
-                          onPressed: AppScope.of(context).evaluation.ready
-                              ? _start
-                              : null,
-                          child: Text(failed ? 'Try again' : 'Start check in'),
-                        ),
+                      FilledButton(
+                        onPressed: _start,
+                        child: Text(failed ? 'Try again' : 'Start check in'),
                       ),
                   ],
                 );
@@ -361,112 +305,6 @@ class _RelayCard extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-}
-
-/// The evaluation switch: label where the tester stands and what should
-/// happen, so each attempt becomes a row in the evaluation CSV.
-class _EvaluationCard extends StatefulWidget {
-  final EvaluationSettings settings;
-  final bool locked;
-  final String? status;
-
-  const _EvaluationCard({
-    required this.settings,
-    required this.locked,
-    required this.status,
-  });
-
-  @override
-  State<_EvaluationCard> createState() => _EvaluationCardState();
-}
-
-class _EvaluationCardState extends State<_EvaluationCard> {
-  late final TextEditingController _room = TextEditingController(
-    text: widget.settings.room,
-  );
-
-  @override
-  void dispose() {
-    _room.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = widget.settings;
-    final theme = Theme.of(context);
-    return ListenableBuilder(
-      listenable: s,
-      builder: (context, _) => Card(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Evaluation run'),
-                subtitle: const Text(
-                  'Record timings and the result for the project report.',
-                ),
-                value: s.enabled,
-                onChanged: widget.locked ? null : (v) => s.enabled = v,
-              ),
-              if (s.enabled) ...[
-                TextField(
-                  controller: _room,
-                  enabled: !widget.locked,
-                  decoration: const InputDecoration(
-                    labelText: 'Room',
-                    hintText: 'For example LT-101',
-                  ),
-                  textInputAction: TextInputAction.done,
-                  onChanged: (v) => s.room = v,
-                ),
-                const SizedBox(height: 12),
-                Text('Where you stand', style: theme.textTheme.labelLarge),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
-                    for (final entry in evaluationPositions.entries)
-                      ChoiceChip(
-                        label: Text(entry.value),
-                        selected: s.position == entry.key,
-                        onSelected: widget.locked
-                            ? null
-                            : (_) => s.position = entry.key,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'Should it be accepted?',
-                  style: theme.textTheme.labelLarge,
-                ),
-                const SizedBox(height: 4),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(value: 'accept', label: Text('Accept')),
-                    ButtonSegment(value: 'reject', label: Text('Reject')),
-                  ],
-                  selected: {s.expected},
-                  onSelectionChanged: widget.locked
-                      ? null
-                      : (v) => s.expected = v.first,
-                ),
-              ],
-              if (widget.status != null) ...[
-                const SizedBox(height: 8),
-                Text(widget.status!, style: theme.textTheme.bodySmall),
-              ],
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

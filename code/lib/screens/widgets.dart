@@ -475,18 +475,3 @@ Future<void> shareXlsx(
     XFile(file.path, mimeType: xlsxMimeType),
   ], subject: subject);
 }
-
-/// Writes evaluation CSV text to a temporary file and opens the share sheet.
-Future<void> shareCsv(String csv, String baseName, {String? subject}) async {
-  final dir = await getTemporaryDirectory();
-  final stamp = DateTime.now()
-      .toUtc()
-      .toIso8601String()
-      .replaceAll(RegExp(r'[^0-9T]'), '')
-      .substring(0, 15);
-  final file = File('${dir.path}/${baseName}_$stamp.csv');
-  await file.writeAsString(csv, flush: true);
-  await Share.shareXFiles([
-    XFile(file.path, mimeType: 'text/csv'),
-  ], subject: subject);
-}

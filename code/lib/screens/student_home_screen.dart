@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../api/models.dart';
 import '../app_services.dart';
 import '../attendance/relay_controller.dart';
+import 'student_all_assignments_tab.dart';
 import 'student_checkin_screen.dart';
 import 'student_classroom_screen.dart';
 import 'brand.dart';
@@ -19,6 +20,7 @@ class StudentHomeScreen extends StatefulWidget {
 
 class _StudentHomeScreenState extends State<StudentHomeScreen> {
   Future<List<ClassroomAttendance>>? _rooms;
+  int _tab = 0;
 
   @override
   void didChangeDependencies() {
@@ -71,124 +73,149 @@ class _StudentHomeScreenState extends State<StudentHomeScreen> {
           const SizedBox(width: 8),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: _reload,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-          children: [
-            PageTitle(
-              widget.profile.fullName,
-              subtitle: widget.profile.rollNumber == null
-                  ? null
-                  : 'Roll ${widget.profile.rollNumber}',
-            ),
-            FutureBuilder<List<ClassroomAttendance>>(
-              future: _rooms,
-              builder: (context, snap) {
-                final rooms = snap.data;
-                if (rooms == null || rooms.isEmpty) {
-                  return const SizedBox(height: 24);
-                }
-                final held = rooms.fold(0, (n, r) => n + r.stats.held);
-                final attended = rooms.fold(0, (n, r) => n + r.stats.attended);
-                final overall = AttendanceStats(
-                  held: held,
-                  attended: attended,
-                  pct: held == 0 ? null : attended * 100 / held,
-                );
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 28),
-                  child: StatRow(overall, label: 'Overall attendance'),
-                );
-              },
-            ),
-            const _RelayStatus(),
-            FilledButton.icon(
-              icon: const Icon(Icons.bluetooth_searching),
-              label: const Text('Check in to class'),
-              onPressed: () async {
-                await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => const StudentCheckInScreen(),
+      body: _tab == 1
+          ? const StudentAllAssignmentsTab()
+          : RefreshIndicator(
+              onRefresh: _reload,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  PageTitle(
+                    widget.profile.fullName,
+                    subtitle: widget.profile.rollNumber == null
+                        ? null
+                        : 'Roll ${widget.profile.rollNumber}',
                   ),
-                );
-                if (mounted) await _reload();
-              },
-            ),
-            SectionLabel(
-              'My classrooms',
-              trailing: TextButton.icon(
-                onPressed: _join,
-                icon: const Icon(Icons.add, size: 18),
-                label: const Text('Join'),
-              ),
-              padding: const EdgeInsets.fromLTRB(4, 20, 0, 4),
-            ),
-            FutureBuilder<List<ClassroomAttendance>>(
-              future: _rooms,
-              builder: (context, snap) {
-                if (snap.connectionState != ConnectionState.done) {
-                  return const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(child: Loader()),
-                  );
-                }
-                if (snap.hasError) {
-                  final e = snap.error;
-                  return ErrorText(e is ApiException ? e.message : '$e');
-                }
-                final rooms = snap.data!;
-                if (rooms.isEmpty) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 16,
-                      horizontal: 4,
-                    ),
-                    child: Text(
-                      'You have not joined any classroom. Ask your teacher '
-                      'for the join code and tap Join.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  );
-                }
-                return Card(
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    children: [
-                      for (final (i, room) in rooms.indexed) ...[
-                        if (i > 0) const Divider(height: 1),
-                        ListTile(
-                          title: Text(
-                            room.classroomName,
-                            style: nameStyle(context, room.stats.pct),
-                          ),
-                          subtitle: Text(
-                            room.stats.held == 0
-                                ? 'No classes held yet'
-                                : '${room.stats.attended} of '
-                                      '${room.stats.held} classes',
-                          ),
-                          trailing: AttendanceBadge(room.stats.pct),
-                          onTap: () async {
-                            await Navigator.of(context).push(
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    StudentClassroomScreen(attendance: room),
-                              ),
-                            );
-                            if (mounted) await _reload();
-                          },
+                  FutureBuilder<List<ClassroomAttendance>>(
+                    future: _rooms,
+                    builder: (context, snap) {
+                      final rooms = snap.data;
+                      if (rooms == null || rooms.isEmpty) {
+                        return const SizedBox(height: 24);
+                      }
+                      final held = rooms.fold(0, (n, r) => n + r.stats.held);
+                      final attended = rooms.fold(
+                        0,
+                        (n, r) => n + r.stats.attended,
+                      );
+                      final overall = AttendanceStats(
+                        held: held,
+                        attended: attended,
+                        pct: held == 0 ? null : attended * 100 / held,
+                      );
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 28),
+                        child: StatRow(overall, label: 'Overall attendance'),
+                      );
+                    },
+                  ),
+                  const _RelayStatus(),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.bluetooth_searching),
+                    label: const Text('Check in to class'),
+                    onPressed: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => const StudentCheckInScreen(),
                         ),
-                      ],
-                    ],
+                      );
+                      if (mounted) await _reload();
+                    },
                   ),
-                );
-              },
+                  SectionLabel(
+                    'My classrooms',
+                    trailing: TextButton.icon(
+                      onPressed: _join,
+                      icon: const Icon(Icons.add, size: 18),
+                      label: const Text('Join'),
+                    ),
+                    padding: const EdgeInsets.fromLTRB(4, 20, 0, 4),
+                  ),
+                  FutureBuilder<List<ClassroomAttendance>>(
+                    future: _rooms,
+                    builder: (context, snap) {
+                      if (snap.connectionState != ConnectionState.done) {
+                        return const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: Loader()),
+                        );
+                      }
+                      if (snap.hasError) {
+                        final e = snap.error;
+                        return ErrorText(e is ApiException ? e.message : '$e');
+                      }
+                      final rooms = snap.data!;
+                      if (rooms.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 16,
+                            horizontal: 4,
+                          ),
+                          child: Text(
+                            'You have not joined any classroom. Ask your teacher '
+                            'for the join code and tap Join.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        );
+                      }
+                      return Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          children: [
+                            for (final (i, room) in rooms.indexed) ...[
+                              if (i > 0) const Divider(height: 1),
+                              ListTile(
+                                title: Text(
+                                  room.classroomName,
+                                  style: nameStyle(context, room.stats.pct),
+                                ),
+                                subtitle: Text(
+                                  room.stats.held == 0
+                                      ? 'No classes held yet'
+                                      : '${room.stats.attended} of '
+                                            '${room.stats.held} classes',
+                                ),
+                                trailing: AttendanceBadge(room.stats.pct),
+                                onTap: () async {
+                                  await Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => StudentClassroomScreen(
+                                        attendance: room,
+                                      ),
+                                    ),
+                                  );
+                                  if (mounted) await _reload();
+                                },
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
-          ],
-        ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) {
+          setState(() => _tab = i);
+          if (i == 0) _reload();
+        },
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.how_to_reg_outlined),
+            selectedIcon: Icon(Icons.how_to_reg),
+            label: 'Attendance',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.assignment_outlined),
+            selectedIcon: Icon(Icons.assignment),
+            label: 'Assignments',
+          ),
+        ],
       ),
     );
   }

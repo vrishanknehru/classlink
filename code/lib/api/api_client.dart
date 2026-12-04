@@ -330,27 +330,6 @@ class ClassLinkApi {
           .map(AuditEvent.fromJson)
           .toList();
 
-  // Evaluation.
-
-  /// Tell the server when this phone actually started advertising. Only the
-  /// first report counts; discovery latency is measured from it.
-  Future<void> advertisingStarted(String sessionId) async {
-    await _send(
-      'POST',
-      '/v1/sessions/$sessionId/advertising-started',
-      const {},
-    );
-  }
-
-  /// Store one labelled evaluation attempt (student, evaluation switch on).
-  Future<void> addEvaluationRun(Map<String, Object?> run) async {
-    await _send('POST', '/v1/evaluation/runs', run);
-  }
-
-  /// Evaluation runs for the teacher's sessions (all sessions for admins).
-  Future<String> evaluationCsv() async =>
-      utf8.decode((await _raw('GET', '/v1/evaluation/runs.csv')).bodyBytes);
-
   // Plumbing.
 
   Future<Map<String, dynamic>> _get(String path) async =>

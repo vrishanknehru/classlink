@@ -11,33 +11,15 @@ This folder holds the raw measurements for the evaluation in the SRS
 
 Start from [`TEMPLATE.csv`](TEMPLATE.csv), which has the header row and no data.
 
-## Recording runs from the app
+## Recording phone runs
 
-The app records the measurements itself, so testers do not time anything by hand.
-
-1. The teacher starts a session. The teacher phone reports when advertising
-   started.
-2. On the student check-in screen, turn on **Evaluation run**. Enter the room
-   label, then pick the position. The expected result is filled in from the
-   position: accept inside the room, reject in the corridor or the next room.
-   Change it if needed, for example at the door.
-3. Tap Start. The phone records:
-   - scan start and the first valid packet
-   - challenge and claim request times
-   - total time to the server's answer
-   - median RSSI and sample count
-   - the result or rejection reason
-   - phone model, Android or iOS version, and app build
-   Runs are saved whether the claim is accepted or rejected.
-4. A teacher (own sessions) or an admin (all sessions) taps the download
-   button on the home screen. That shares the evaluation CSV. Save it here as
-   `YYYY-MM-DD-room-label.csv` and fill in the `teacher_phone` and `notes`
-   columns.
-
-`discovery_ms` is the student's first packet minus the teacher's advertising
-start. It spans two phone clocks, so it includes their clock difference. Keep
-both phones on network time. `scan_to_packet_ms` is measured on the student
-phone alone.
+The app no longer has a built-in evaluation mode; it was removed so the
+release build only does attendance and assignments. Record phone runs by
+hand in a copy of `TEMPLATE.csv`: one row per check-in attempt, with the
+position, the expected result, and the result the app showed. The server
+records every accepted and rejected claim in `audit_events`, so the result,
+RSSI and sample count can be read back from there instead of copied off the
+screen.
 
 ## Enforcement runs
 

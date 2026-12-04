@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:flutter/widgets.dart';
 
 import 'api/api_client.dart';
-import 'attendance/evaluation.dart';
 import 'attendance/relay_controller.dart';
 import 'auth/auth_service.dart';
 import 'config.dart';
@@ -61,9 +60,6 @@ class AppServices {
     );
     await keys.markBoundFor(userId, publicKey);
   }
-
-  /// The evaluation switch and labels on the check in screen.
-  final EvaluationSettings evaluation = EvaluationSettings();
 
   /// The relay this phone runs after a direct check in. Held here rather
   /// than in a screen so it outlives navigation and sign out.

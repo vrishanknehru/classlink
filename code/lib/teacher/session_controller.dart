@@ -103,7 +103,6 @@ class TeacherSessionController extends ChangeNotifier {
       }
       _phase = SessionPhase.live;
       _notify();
-      _reportAdvertisingStarted();
       await refreshRoster();
       _rosterTimer = Timer.periodic(
         const Duration(seconds: 3),
@@ -114,15 +113,6 @@ class TeacherSessionController extends ChangeNotifier {
     } on _SessionError catch (e) {
       _failWith(e.message);
     }
-  }
-
-  /// Discovery latency in the evaluation is measured from this moment. The
-  /// server keeps the first report, so a resumed session does not move it.
-  /// Best effort: a missed report only leaves that column blank.
-  void _reportAdvertisingStarted() {
-    final id = _sessionId;
-    if (id == null) return;
-    api.advertisingStarted(id).catchError((Object _) {});
   }
 
   Future<void> _refreshToken() async {

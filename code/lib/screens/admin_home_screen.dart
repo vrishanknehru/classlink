@@ -12,16 +12,6 @@ class AdminHomeScreen extends StatelessWidget {
   final Profile profile;
   const AdminHomeScreen({super.key, required this.profile});
 
-  Future<void> _exportEvaluation(BuildContext context) async {
-    final api = AppScope.of(context).api;
-    try {
-      final csv = await api.evaluationCsv();
-      await shareCsv(csv, 'evaluation_runs', subject: 'ClassLink evaluation');
-    } on ApiException catch (e) {
-      if (context.mounted) showSnack(context, e.message);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final services = AppScope.of(context);
@@ -31,12 +21,6 @@ class AdminHomeScreen extends StatelessWidget {
         appBar: AppBar(
           title: const BrandTitle(),
           actions: [
-            SquareIconButton(
-              tooltip: 'Export evaluation CSV',
-              icon: Icons.download_outlined,
-              onPressed: () => _exportEvaluation(context),
-            ),
-            const SizedBox(width: 8),
             SquareIconButton(
               tooltip: 'Sign out',
               icon: Icons.logout,

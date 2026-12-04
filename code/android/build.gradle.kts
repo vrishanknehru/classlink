@@ -19,6 +19,17 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Android lint crashes on file_selector_android's Java doc comments (a lint
+// bug, NoSuchMethodError in JavaDocParser). Skip the release lint pass on
+// third-party plugin modules only; the app module is still linted.
+subprojects {
+    if (name != "app") {
+        tasks.matching { it.name.startsWith("lintVital") }.configureEach {
+            enabled = false
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
