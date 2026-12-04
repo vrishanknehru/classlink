@@ -23,4 +23,4 @@ services:
       - key: CLASSLINK_TEACHER_EMAILS
         sync: false   # JSON list, e.g. ["teacher@thapar.edu"]
       - key: CLASSLINK_ADMIN_EMAILS
-        sync: false   # JSON list of accounts that assign teacher/student roles
+        sync: false   # Admin emails: a JSON list or comma separated

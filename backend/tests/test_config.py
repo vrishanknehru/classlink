@@ -75,3 +75,28 @@ def test_empty_optional_values_count_as_unset(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("CLASSLINK_JWT_SECRET", "s" * 32)
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.supabase_url is None
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        '["admin@example.edu", "dean@example.edu"]',
+        "admin@example.edu, dean@example.edu",
+        " admin@example.edu,dean@example.edu, ",
+    ],
+)
+def test_email_lists_accept_json_or_commas(raw: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLASSLINK_ADMIN_EMAILS", raw)
+    s = Settings(_env_file=None, **GOOD)  # type: ignore[arg-type]
+    assert s.admin_emails == ["admin@example.edu", "dean@example.edu"]
+
+
+def test_single_plain_email_is_a_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLASSLINK_ADMIN_EMAILS", "admin@example.edu")
+    assert Settings(_env_file=None, **GOOD).admin_emails == ["admin@example.edu"]  # type: ignore[arg-type]
+
+
+def test_broken_json_list_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("CLASSLINK_TEACHER_EMAILS", '["a@example.edu"')
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **GOOD)  # type: ignore[arg-type]

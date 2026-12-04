@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-from pydantic import Field, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+import json
+from typing import Annotated, Any
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# A list setting given as a JSON list or as comma separated values.
+StrList = Annotated[list[str], NoDecode]
 
 
 class Settings(BaseSettings):
@@ -34,10 +40,24 @@ class Settings(BaseSettings):
     claim_max_age_seconds: int = Field(default=60, ge=5, le=600)
 
     # Accounts that receive the teacher role when they create a profile.
-    teacher_emails: list[str] = Field(default_factory=list)
+    teacher_emails: StrList = Field(default_factory=list)
     # Accounts that are admin. They assign the teacher and student roles.
-    admin_emails: list[str] = Field(default_factory=list)
-    cors_origins: list[str] = Field(default_factory=list)
+    admin_emails: StrList = Field(default_factory=list)
+    cors_origins: StrList = Field(default_factory=list)
+
+    @field_validator("teacher_emails", "admin_emails", "cors_origins", mode="before")
+    @classmethod
+    def _split_list(cls, value: Any) -> Any:
+        """Accept `["a@x.edu", "b@x.edu"]` or `a@x.edu, b@x.edu`."""
+        if not isinstance(value, str):
+            return value
+        text = value.strip()
+        if text.startswith("["):
+            try:
+                return json.loads(text)
+            except json.JSONDecodeError as exc:
+                raise ValueError("expected a JSON list or comma separated values") from exc
+        return [part.strip() for part in text.split(",") if part.strip()]
 
     @model_validator(mode="after")
     def _need_a_token_verifier(self) -> Settings:
