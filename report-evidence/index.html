@@ -769,7 +769,7 @@ been recorded yet, so those rows stay empty until the field runs are done.</p>
 <tr>
 <td>Which unlock method was used, in the roster, history and export</td>
 <td><code>attendance.auth_method</code></td>
-<td><code>backend/tests/test_admin_and_evaluation.py</code></td>
+<td><code>backend/tests/test_admin.py</code></td>
 </tr>
 <tr>
 <td>One-hop relay, flagged in records</td>
@@ -789,12 +789,12 @@ been recorded yet, so those rows stay empty until the field runs are done.</p>
 <tr>
 <td>Admin role assignment and audit log</td>
 <td><code>backend/app/api/admin.py</code>, <code>code/lib/screens/admin_home_screen.dart</code></td>
-<td><code>backend/tests/test_admin_and_evaluation.py</code>, <code>code/test/admin_api_test.dart</code></td>
+<td><code>backend/tests/test_admin.py</code>, <code>code/test/admin_api_test.dart</code></td>
 </tr>
 <tr>
 <td>Rejected claims audited with a reason code</td>
 <td><code>backend/app/api/attendance.py</code></td>
-<td><code>backend/tests/test_admin_and_evaluation.py</code></td>
+<td><code>backend/tests/test_admin.py</code></td>
 </tr>
 <tr>
 <td>Row-Level Security isolation</td>
@@ -802,9 +802,9 @@ been recorded yet, so those rows stay empty until the field runs are done.</p>
 <td><code>backend/tests/test_rls.py</code></td>
 </tr>
 <tr>
-<td>Evaluation mode and metrics export</td>
-<td><code>code/lib/attendance/evaluation.dart</code>, <code>backend/app/api/evaluation.py</code></td>
-<td><code>code/test/evaluation_test.dart</code>, <code>backend/tests/test_admin_and_evaluation.py</code></td>
+<td>Assignments: create, submit a file, mark, spreadsheet export</td>
+<td><code>backend/app/api/assignments.py</code>, <code>code/lib/screens/*assignment*</code></td>
+<td><code>backend/tests/test_assignments.py</code>, <code>code/test/assignments_test.dart</code></td>
 </tr>
 </tbody>
 </table>
@@ -820,7 +820,7 @@ been recorded yet, so those rows stay empty until the field runs are done.</p>
 <tbody>
 <tr>
 <td>Backend tests</td>
-<td>147 passed, 0 failed</td>
+<td>165 passed, 0 failed</td>
 <td><code>cd backend &amp;&amp; python -m pytest -q</code></td>
 </tr>
 <tr>
@@ -830,7 +830,7 @@ been recorded yet, so those rows stay empty until the field runs are done.</p>
 </tr>
 <tr>
 <td>Flutter tests</td>
-<td>94 passed, 0 failed</td>
+<td>93 passed, 0 failed</td>
 <td><code>cd code &amp;&amp; flutter test</code></td>
 </tr>
 <tr>
@@ -916,8 +916,9 @@ show the server's rules work. They say nothing about radio range.</p>
 </tbody>
 </table>
 <h2 id="still-to-measure-on-phones">Still to measure on phones<a class="headerlink" href="#still-to-measure-on-phones" title="Permanent link">&para;</a></h2>
-<p>Record these with the app's evaluation mode, as described in
-<code>docs/evaluation/README.md</code>. Then run <code>backend/scripts/eval_summary.py</code>.</p>
+<p>Record these by hand in a copy of <code>docs/evaluation/TEMPLATE.csv</code>, as
+described in <code>docs/evaluation/README.md</code>. Then run
+<code>backend/scripts/eval_summary.py</code>.</p>
 <ul>
 <li>Discovery latency and attendance completion latency</li>
 <li>Detection success rate per position</li>
@@ -957,7 +958,7 @@ show the server's rules work. They say nothing about radio range.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 07:09:47 UTC">December 4, 2026</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-date" title="December 4, 2026 10:24:51 UTC">December 4, 2026</span>
   </span>
 
     
