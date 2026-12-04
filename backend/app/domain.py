@@ -189,3 +189,52 @@ class PastSession:
     ended_at: datetime | None
     present: int
     enrolled: int
+
+
+@dataclass(frozen=True, slots=True)
+class FileInfo:
+    filename: str
+    size_bytes: int
+
+
+@dataclass(frozen=True, slots=True)
+class Assignment:
+    id: UUID
+    classroom_id: UUID
+    title: str
+    description: str
+    due_at: datetime
+    max_marks: int
+    created_at: datetime
+    attachment: FileInfo | None
+
+
+@dataclass(frozen=True, slots=True)
+class AssignmentCounts:
+    assignment: Assignment
+    enrolled: int
+    submitted: int
+    graded: int
+
+
+@dataclass(frozen=True, slots=True)
+class Submission:
+    id: UUID
+    assignment_id: UUID
+    student_id: UUID
+    note: str
+    file: FileInfo
+    submitted_at: datetime
+    marks: float | None
+    feedback: str
+    graded_at: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class SubmissionRow:
+    """An enrolled student and what they handed in, if anything."""
+
+    student_id: UUID
+    full_name: str
+    roll_number: str | None
+    submission: Submission | None

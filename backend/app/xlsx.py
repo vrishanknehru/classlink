@@ -18,6 +18,7 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 from app.domain import (
+    Assignment,
     AttendanceSource,
     AttendanceStatus,
     Classroom,
@@ -25,6 +26,7 @@ from app.domain import (
     RosterRow,
     Session,
     StudentStats,
+    SubmissionRow,
 )
 
 REQUIRED_PERCENT = 75.0
@@ -214,4 +216,32 @@ def classroom_workbook(
     reg.append(["P present, A absent, M manual correction, R present through a classmate relay"])
     _fit_columns(reg)
     wb.properties.title = safe_cell(f"{classroom.name} attendance")
+    return _to_bytes(wb)
+
+
+def assignment_workbook(assignment: Assignment, rows: Sequence[SubmissionRow]) -> bytes:
+    """Who handed in, when, and their marks. One row per enrolled student."""
+    wb = Workbook()
+    ws = wb.active
+    assert ws is not None
+    ws.title = "Submissions"
+    _header(ws, [
+        "Roll Number", "Name", "Status", "Submitted At", "File", "Marks", "Out Of", "Feedback",
+    ])  # fmt: skip
+    for r in rows:
+        s = r.submission
+        late = s is not None and s.submitted_at > assignment.due_at
+        ws.append([
+            safe_cell(r.roll_number or ""),
+            safe_cell(r.full_name),
+            "Not submitted" if s is None else ("Late" if late else "On time"),
+            _utc(s.submitted_at) if s else "",
+            safe_cell(s.file.filename) if s else "",
+            s.marks if s and s.marks is not None else "",
+            assignment.max_marks,
+            safe_cell(s.feedback) if s else "",
+        ])  # fmt: skip
+        _fill_row(ws, _RED if s is None else (_AMBER if late else None))
+    _fit_columns(ws)
+    wb.properties.title = safe_cell(assignment.title)
     return _to_bytes(wb)

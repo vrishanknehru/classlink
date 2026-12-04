@@ -7,7 +7,6 @@ same tables against direct client access.
 
 from __future__ import annotations
 
-import json
 import secrets
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -18,9 +17,10 @@ from uuid import UUID
 import psycopg
 from psycopg import errors
 from psycopg.rows import dict_row
-from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
 
+from app.db_assignments import AssignmentQueries
+from app.db_audit import write_audit as _audit
 from app.domain import (
     Attendance,
     AttendanceSource,
@@ -129,26 +129,7 @@ def _stats(r: Row) -> AttendanceStats:
     return AttendanceStats(int(r["held"] or 0), int(r["attended"] or 0))
 
 
-def _audit(
-    conn: psycopg.Connection[Row],
-    action: str,
-    actor_id: UUID | None,
-    subject_type: str,
-    subject_id: object,
-    details: dict[str, Any] | None = None,
-) -> None:
-    conn.execute(
-        "insert into audit_events (actor_id, action, subject_type, subject_id, details) "
-        "values (%s, %s, %s, %s, %s)",
-        (actor_id, action, subject_type, str(subject_id), Jsonb(details or {}, dumps=_dumps)),
-    )
-
-
-def _dumps(value: object) -> str:
-    return json.dumps(value, default=str)
-
-
-class Database:
+class Database(AssignmentQueries):
     def __init__(self, database_url: str, *, max_size: int = 10) -> None:
         self._pool: ConnectionPool[psycopg.Connection[Row]] = ConnectionPool(
             database_url,

@@ -5,6 +5,7 @@ import '../api/api_client.dart';
 import '../api/models.dart';
 import '../app_services.dart';
 import '../util/attendance_band.dart';
+import 'teacher_assignments_tab.dart';
 import 'teacher_session_screen.dart';
 import 'teacher_student_screen.dart';
 import 'brand.dart';
@@ -69,7 +70,7 @@ class _TeacherClassroomScreenState extends State<TeacherClassroomScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: Text(room.name),
@@ -89,6 +90,7 @@ class _TeacherClassroomScreenState extends State<TeacherClassroomScreen> {
             tabs: [
               Tab(text: 'Students'),
               Tab(text: 'Sessions'),
+              Tab(text: 'Assignments'),
             ],
           ),
         ),
@@ -134,7 +136,13 @@ class _TeacherClassroomScreenState extends State<TeacherClassroomScreen> {
               ),
             ),
             Expanded(
-              child: TabBarView(children: [_studentsTab(), _sessionsTab()]),
+              child: TabBarView(
+                children: [
+                  _studentsTab(),
+                  _sessionsTab(),
+                  TeacherAssignmentsTab(classroom: room),
+                ],
+              ),
             ),
           ],
         ),

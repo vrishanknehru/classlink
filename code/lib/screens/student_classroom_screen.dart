@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../theme.dart';
 import '../util/attendance_band.dart';
+import 'student_assignments_screen.dart';
 import 'teacher_student_screen.dart' show HistoryTile;
 import 'widgets.dart';
 
@@ -58,6 +59,23 @@ class StudentClassroomScreen extends StatelessWidget {
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          Card(
+            clipBehavior: Clip.antiAlias,
+            child: ListTile(
+              leading: const Icon(Icons.assignment_outlined),
+              title: const Text('Assignments'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => StudentAssignmentsScreen(
+                    classroomId: attendance.classroomId,
+                    classroomName: attendance.classroomName,
+                  ),
+                ),
+              ),
+            ),
+          ),
           const SectionLabel('Sessions'),
           if (attendance.history.isEmpty)
             const Padding(

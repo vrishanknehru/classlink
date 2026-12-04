@@ -5,7 +5,11 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../util/upload_file.dart';
+import 'assignment_models.dart';
 import 'models.dart';
+
+part 'assignment_api.dart';
 
 /// An error from the ClassLink API, with the server's machine readable code
 /// (for example `not_enrolled` or `teacher_only`) and a sentence to show.
@@ -93,6 +97,28 @@ String friendlyMessage(String code) {
       return 'That account no longer exists.';
     case 'invalid_public_key':
       return 'The server rejected this phone\'s key.';
+    case 'due_date_in_past':
+      return 'Pick a due date in the future.';
+    case 'file_type_not_allowed':
+      return 'That file type is not allowed. Use a document, image, zip or code file.';
+    case 'file_empty':
+      return 'That file is empty.';
+    case 'file_too_large':
+      return 'That file is over 5 MB.';
+    case 'file_not_base64':
+      return 'The file did not upload correctly. Retry.';
+    case 'already_graded':
+      return 'This has been marked, so it cannot be replaced.';
+    case 'submission_changed':
+      return 'The student replaced this file. Reload and mark the new one.';
+    case 'marks_above_maximum':
+      return 'Marks cannot be more than the maximum.';
+    case 'assignment_not_found':
+    case 'submission_not_found':
+    case 'file_not_found':
+      return 'That is no longer available.';
+    case 'invalid_request':
+      return 'Check what you entered and retry.';
     default:
       return 'Something went wrong ($code).';
   }
@@ -349,7 +375,9 @@ class ClassLinkApi {
     String path, [
     Map<String, Object?>? body,
     bool authenticated = true,
+    Duration? limit,
   ]) async {
+    final wait = limit ?? timeout;
     final request = http.Request(method, Uri.parse('$baseUrl$path'))
       ..headers['Accept'] = 'application/json';
     if (authenticated) {
@@ -364,8 +392,8 @@ class ClassLinkApi {
     final http.Response response;
     try {
       response = await http.Response.fromStream(
-        await _http.send(request).timeout(timeout),
-      ).timeout(timeout);
+        await _http.send(request).timeout(wait),
+      ).timeout(wait);
     } on TimeoutException {
       throw const ApiException(0, 'network_error');
     } on SocketException {

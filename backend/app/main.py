@@ -9,8 +9,9 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import accounts, admin, attendance, evaluation, reports, sessions
+from app.api import accounts, admin, assignments, attendance, evaluation, reports, sessions
 from app.auth_tokens import TokenVerifier
+from app.body_limit import limit_body
 from app.config import Settings
 from app.db import Database
 
@@ -41,6 +42,7 @@ def create_app(
     app.state.db = database
     app.state.clock = clock or _utc_now
     app.state.token_verifier = token_verifier or TokenVerifier.from_settings(cfg)
+    app.middleware("http")(limit_body)
 
     if cfg.cors_origins:
         app.add_middleware(
@@ -65,6 +67,7 @@ def create_app(
     app.include_router(reports.router)
     app.include_router(admin.router)
     app.include_router(evaluation.router)
+    app.include_router(assignments.router)
     return app
 
 

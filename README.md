@@ -87,8 +87,17 @@ uvicorn app.main:app_from_env --factory --reload
 ```
 
 Apply the files in `backend/migrations/` to the Supabase project first, in
-order (`0001_init.sql`, then `0002_relay_and_stats.sql`). API
-reference is served at `/docs`.
+order: `0001_init.sql`, `0002_relay_and_stats.sql`,
+`0003_admin_auth_eval.sql`, then `0004_assignments.sql`. API reference is
+served at `/docs`.
+
+## Assignments
+
+Teachers set assignments from a classroom's Assignments tab, with a due date,
+maximum marks and an optional file. Students hand in one file each and can
+replace it until it is marked. Late work is accepted and flagged. Files are up
+to 5 MB and are stored in the database. Teachers mark with feedback and export
+an Excel sheet.
 
 ## Testing
 
